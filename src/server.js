@@ -246,31 +246,35 @@ app.get(['/api/stream/music', '/api/stream/spotify'], async (req, res) => {
 
 /**
  * GET /api/proxy
- * Safe download proxy to force download / bypass CORS on client side
+ * Safe media proxy for both inline web previews (?inline=1) and forced downloads
  */
 app.get('/api/proxy', async (req, res) => {
-  const { url, filename } = req.query;
+  const { url, filename, inline } = req.query;
   if (!url) return res.status(400).send('Missing url parameter');
 
   // Handle internal stream routes (YouTube, Spotify, etc.)
   if (url.startsWith('/api/stream/')) {
     const sep = url.includes('?') ? '&' : '?';
-    return res.redirect(`${url}${sep}download=1&filename=${encodeURIComponent(filename || 'downloaded_media')}`);
+    const dlFlag = inline === '1' ? '' : `download=1&filename=${encodeURIComponent(filename || 'downloaded_media')}`;
+    return res.redirect(dlFlag ? `${url}${sep}${dlFlag}` : url);
   }
 
   try {
     const headers = {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+      'Accept': '*/*'
     };
 
-    if (url.includes('tiktok') || url.includes('musical.ly') || url.includes('byteoversea')) {
+    if (/tiktok|musical\.ly|byteoversea|tikcdn/i.test(url)) {
       headers['Referer'] = 'https://www.tiktok.com/';
       headers['Origin'] = 'https://www.tiktok.com';
-    } else if (url.includes('instagram') || url.includes('cdninstagram') || url.includes('fbcdn')) {
+    } else if (/instagram|cdninstagram|fbcdn/i.test(url)) {
       headers['Referer'] = 'https://www.instagram.com/';
       headers['Origin'] = 'https://www.instagram.com';
-    } else if (url.includes('twitter') || url.includes('twimg') || url.includes('x.com')) {
+    } else if (/twitter|twimg|x\.com/i.test(url)) {
       headers['Referer'] = 'https://twitter.com/';
+    } else if (/pinimg|pinterest/i.test(url)) {
+      headers['Referer'] = 'https://www.pinterest.com/';
     }
 
     if (req.headers.range) {
@@ -283,23 +287,32 @@ app.get('/api/proxy', async (req, res) => {
       responseType: 'stream',
       headers,
       timeout: 30000,
-      maxRedirects: 5
+      maxRedirects: 5,
+      validateStatus: (status) => status >= 200 && status < 400
     });
 
-    const fname = filename || 'downloaded_media';
-    res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(fname)}"`);
-    if (response.headers['content-type']) {
-      res.setHeader('Content-Type', response.headers['content-type']);
+    res.status(response.status);
+    if (inline !== '1') {
+      const fname = filename || 'downloaded_media';
+      res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(fname)}"`);
     }
-    if (response.headers['content-length']) {
-      res.setHeader('Content-Length', response.headers['content-length']);
+
+    for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges']) {
+      if (response.headers[h]) {
+        res.setHeader(h, response.headers[h]);
+      }
     }
+
+    req.on('close', () => {
+      response.data?.destroy?.();
+    });
 
     response.data.pipe(res);
   } catch (err) {
-    console.warn('[Proxy Fallback]: direct redirect to URL due to:', err.message);
-    // Fallback: redirect user directly to target URL so browser handles it natively
-    res.redirect(url);
+    console.warn('[Proxy Fallback]:', err.message);
+    if (!res.headersSent) {
+      res.redirect(url);
+    }
   }
 });
 

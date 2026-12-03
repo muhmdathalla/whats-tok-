@@ -452,6 +452,12 @@
       }
     });
 
+    function toInlinePreviewUrl(url) {
+      if (!url) return '';
+      if (url.startsWith('/api/') || url.startsWith('data:')) return url;
+      return `/api/proxy?inline=1&url=${encodeURIComponent(url)}`;
+    }
+
     function renderResult(data) {
       resPlatform.textContent = (data.platform || 'UNKNOWN').toUpperCase();
       resTitle.textContent = data.title || 'Untitled Media';
@@ -463,14 +469,16 @@
       // 1. AUDIO TRACKS (Spotify / Apple Music / YouTube Music / Audio Only)
       if (data.platform === 'spotify' || data.platform === 'applemusic' || data.type === 'audio') {
         resTypeBadge.textContent = 'Audio Track';
+        const coverSrc = toInlinePreviewUrl(data.cover || data.thumbnail || '');
+        const audioSrc = toInlinePreviewUrl(data.downloadUrl);
         mediaPreview.innerHTML = `
           <div class="p-6 flex flex-col items-center text-center space-y-4 w-full">
-            <img src="${data.cover || data.thumbnail || ''}" class="w-40 h-40 rounded-lg shadow-md object-cover border border-subtle" />
+            ${coverSrc ? `<img src="${coverSrc}" class="w-40 h-40 rounded-lg shadow-md object-cover border border-subtle" />` : ''}
             <div class="space-y-0.5">
               <p class="font-semibold text-sm text-white">${data.title}</p>
               <p class="text-xs text-zinc-400 font-mono">${data.artist || data.author || '-'} ${data.album ? '— ' + data.album : ''}</p>
             </div>
-            ${data.downloadUrl ? `<audio controls playsinline preload="metadata" class="w-full max-w-sm"><source src="${data.downloadUrl}" type="audio/mpeg"></audio>` : ''}
+            ${audioSrc ? `<audio controls playsinline preload="metadata" class="w-full max-w-sm"><source src="${audioSrc}" type="audio/mpeg"></audio>` : ''}
           </div>
         `;
 
@@ -488,12 +496,51 @@
         }
       }
 
-      // 2. VIDEO (TikTok / Instagram / YouTube / X / Pinterest / FB)
+      // 2. MULTI-ITEM ALBUM / CAROUSEL (Instagram Mixed / Carousel Photos / TikTok Slides)
+      else if ((Array.isArray(data.items) && data.items.length > 1) || (data.images && data.images.length > 0 && !data.videoUrl)) {
+        const albumItems = (Array.isArray(data.items) && data.items.length > 0)
+          ? data.items
+          : data.images.map(img => ({ type: 'image', url: img }));
+        const total = albumItems.length;
+        resTypeBadge.textContent = `${total} Items (Album)`;
+
+        mediaPreview.innerHTML = `
+          <div class="p-3 grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-[380px] overflow-y-auto w-full">
+            ${albumItems.map((item, i) => {
+              const src = toInlinePreviewUrl(item.url);
+              const isVid = item.type === 'video';
+              const ext = isVid ? 'mp4' : 'jpg';
+              const dlHref = `/api/proxy?url=${encodeURIComponent(item.url)}&filename=media_${i + 1}.${ext}`;
+              return `
+                <div class="relative group rounded-md overflow-hidden border border-subtle bg-zinc-950">
+                  ${isVid
+                    ? `<video src="${src}" controls playsinline preload="metadata" class="w-full h-32 sm:h-36 object-cover bg-black"></video>`
+                    : `<img src="${src}" loading="lazy" class="w-full h-32 sm:h-36 object-cover" />`
+                  }
+                  <a href="${dlHref}" class="absolute bottom-1.5 right-1.5 px-2 py-1 bg-black/90 hover:bg-black text-white rounded text-[10px] font-mono flex items-center gap-1 border border-subtle">
+                    <i data-lucide="download" class="w-3 h-3"></i>
+                    <span>Save</span>
+                  </a>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+
+        actionButtons.innerHTML += `
+          <div class="text-[11px] font-mono text-zinc-400 py-1">
+            Showing ${total} extracted items. Click <strong>Save</strong> on each item to download.
+          </div>
+        `;
+      }
+
+      // 3. VIDEO (TikTok / Instagram / YouTube / X / Pinterest / FB)
       else if (data.videoUrl) {
         resTypeBadge.textContent = 'Video Stream';
+        const videoSrc = toInlinePreviewUrl(data.videoUrl);
         mediaPreview.innerHTML = `
           <video controls playsinline preload="metadata" class="w-full max-h-[380px] object-contain rounded-lg">
-            <source src="${data.videoUrl}" type="video/mp4">
+            <source src="${videoSrc}" type="video/mp4">
           </video>
         `;
 
@@ -522,37 +569,12 @@
         }
       }
 
-      // 3. MULTIPLE IMAGES (TikTok Slides / Instagram Carousel / X Photos)
-      else if (data.images && data.images.length > 0) {
-        const total = data.images.length;
-        resTypeBadge.textContent = `${total} Photos (Album)`;
-
-        mediaPreview.innerHTML = `
-          <div class="p-3 grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-[380px] overflow-y-auto w-full">
-            ${data.images.map((img, i) => `
-              <div class="relative group rounded-md overflow-hidden border border-subtle bg-zinc-950">
-                <img src="${img}" loading="lazy" class="w-full h-32 sm:h-36 object-cover" />
-                <a href="/api/proxy?url=${encodeURIComponent(img)}&filename=image_${i+1}.jpg" class="absolute bottom-1.5 right-1.5 px-2 py-1 bg-black/90 hover:bg-black text-white rounded text-[10px] font-mono flex items-center gap-1 border border-subtle">
-                  <i data-lucide="download" class="w-3 h-3"></i>
-                  <span>Save</span>
-                </a>
-              </div>
-            `).join('')}
-          </div>
-        `;
-
-        actionButtons.innerHTML += `
-          <div class="text-[11px] font-mono text-zinc-400 py-1">
-            Showing ${total} extracted images. Click <strong>Save</strong> on each photo to download.
-          </div>
-        `;
-      }
-
       // 4. SINGLE IMAGE (Pinterest / Instagram Photo)
       else if (data.imageUrl) {
         resTypeBadge.textContent = 'High-Res Photo';
+        const imgSrc = toInlinePreviewUrl(data.imageUrl);
         mediaPreview.innerHTML = `
-          <img src="${data.imageUrl}" class="w-full max-h-[380px] object-contain rounded-lg" />
+          <img src="${imgSrc}" class="w-full max-h-[380px] object-contain rounded-lg" />
         `;
 
         actionButtons.innerHTML += `
