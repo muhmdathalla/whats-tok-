@@ -206,8 +206,9 @@ async function handleTwitter(sock, targetJid, url) {
 
     // KASUS 1: Video
     if (data.type === 'video' && data.videoUrl) {
+      const videoBuf = await getBuffer(data.videoUrl);
       await sock.sendMessage(targetJid, {
-        video: { url: data.videoUrl },
+        video: videoBuf,
         caption: `🐦 *Twitter/X Video*\n👤 *Author:* ${data.author}\n📝 *Tweet:* ${data.title ? data.title.slice(0, 150) : '-'}`
       });
       console.log('[Twitter/X] Sukses mengirim video');
@@ -218,8 +219,9 @@ async function handleTwitter(sock, targetJid, url) {
     if (data.type === 'images' && Array.isArray(data.images) && data.images.length > 0) {
       const total = data.images.length;
       if (total === 1) {
+        const imgBuf = await getBuffer(data.images[0]);
         await sock.sendMessage(targetJid, {
-          image: { url: data.images[0] },
+          image: imgBuf,
           caption: `🐦 *Twitter/X Photo*\n👤 *Author:* ${data.author}\n📝 *Tweet:* ${data.title ? data.title.slice(0, 150) : '-'}`
         });
       } else {
@@ -258,13 +260,15 @@ async function handlePinterest(sock, targetJid, url) {
     const data = await downloadPinterest(url);
 
     if (data.type === 'video' && data.videoUrl) {
+      const videoBuf = await getBuffer(data.videoUrl);
       await sock.sendMessage(targetJid, {
-        video: { url: data.videoUrl },
+        video: videoBuf,
         caption: `📌 *Pinterest Video*\n📝 *Title:* ${data.title}`
       });
     } else if (data.imageUrl) {
+      const imgBuf = await getBuffer(data.imageUrl);
       await sock.sendMessage(targetJid, {
-        image: { url: data.imageUrl },
+        image: imgBuf,
         caption: `📌 *Pinterest HD Photo*\n📝 *Title:* ${data.title}`
       });
     }
@@ -286,8 +290,9 @@ async function handleFacebook(sock, targetJid, url) {
   try {
     const data = await downloadFacebook(url);
 
+    const videoBuf = await getBuffer(data.videoUrl);
     await sock.sendMessage(targetJid, {
-      video: { url: data.videoUrl },
+      video: videoBuf,
       caption: `🎬 *Facebook Video / Reels*\n📝 *Title:* ${data.title}`
     });
 
@@ -310,8 +315,9 @@ async function handleTikTok(sock, targetJid, url, isAudioOnly = false) {
 
     // Jika user minta audio saja dan audio tersedia
     if (isAudioOnly && data.musicUrl) {
+      const audioBuf = await getBuffer(data.musicUrl);
       await sock.sendMessage(targetJid, {
-        audio: { url: data.musicUrl },
+        audio: audioBuf,
         mimetype: 'audio/mp4',
         fileName: `${data.title || 'tiktok_audio'}.mp3`,
         caption: `🎵 *TikTok Audio Only*\n👤 *Creator:* ${data.author}\n📝 *Title:* ${data.title || '-'}`
@@ -324,8 +330,9 @@ async function handleTikTok(sock, targetJid, url, isAudioOnly = false) {
       const total = data.images.length;
 
       if (total === 1) {
+        const imgBuf = await getBuffer(data.images[0]);
         await sock.sendMessage(targetJid, {
-          image: { url: data.images[0] },
+          image: imgBuf,
           caption: `📸 *TikTok Photo*\n👤 *Creator:* ${data.author}\n📝 *Caption:* ${data.title || '-'}`
         });
       } else {
@@ -348,8 +355,9 @@ async function handleTikTok(sock, targetJid, url, isAudioOnly = false) {
       // Kirim audio/musik jika ada
       if (data.musicUrl) {
         await delay(500);
+        const audioBuf = await getBuffer(data.musicUrl);
         await sock.sendMessage(targetJid, {
-          audio: { url: data.musicUrl },
+          audio: audioBuf,
           mimetype: 'audio/mp4',
           fileName: 'tiktok_audio.mp3'
         });
@@ -361,8 +369,9 @@ async function handleTikTok(sock, targetJid, url, isAudioOnly = false) {
 
     // KASUS 2: Video No-Watermark
     if (data.type === 'video' && data.videoUrl) {
+      const videoBuf = await getBuffer(data.videoUrl);
       await sock.sendMessage(targetJid, {
-        video: { url: data.videoUrl },
+        video: videoBuf,
         caption: `🎬 *TikTok Video (No Watermark)*\n👤 *Creator:* ${data.author}\n📝 *Title:* ${data.title || '-'}`
       });
       console.log('[TikTok] Sukses mengirim video');
@@ -395,14 +404,15 @@ async function handleInstagram(sock, targetJid, url) {
     // 1 Media
     if (total === 1) {
       const item = data.items[0];
+      const buf = await getBuffer(item.url);
       if (item.type === 'video') {
         await sock.sendMessage(targetJid, {
-          video: { url: item.url },
+          video: buf,
           caption: `🎬 *Instagram Video / Reels*\n📝 *Caption:* ${data.caption ? data.caption.slice(0, 200) : '-'}`
         });
       } else {
         await sock.sendMessage(targetJid, {
-          image: { url: item.url },
+          image: buf,
           caption: `📸 *Instagram Photo*\n📝 *Caption:* ${data.caption ? data.caption.slice(0, 200) : '-'}`
         });
       }
@@ -430,8 +440,9 @@ async function handleInstagram(sock, targetJid, url) {
     }
 
     for (const v of videoItems) {
+      const videoBuf = await getBuffer(v.url);
       await sock.sendMessage(targetJid, {
-        video: { url: v.url },
+        video: videoBuf,
         caption: '🎬 Video Carousel'
       });
     }

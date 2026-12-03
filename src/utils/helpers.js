@@ -2,21 +2,38 @@ import axios from 'axios';
 import AdmZip from 'adm-zip';
 
 /**
- * Download URL into a Buffer
+ * Download URL into a Buffer with platform-appropriate Referer headers
  */
 export async function getBuffer(url, options = {}) {
   try {
+    const autoHeaders = {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+      'Accept': '*/*'
+    };
+
+    if (/tiktok|musical\.ly|byteoversea|tikcdn/i.test(url)) {
+      autoHeaders['Referer'] = 'https://www.tiktok.com/';
+      autoHeaders['Origin'] = 'https://www.tiktok.com';
+    } else if (/instagram|cdninstagram|fbcdn/i.test(url)) {
+      autoHeaders['Referer'] = 'https://www.instagram.com/';
+      autoHeaders['Origin'] = 'https://www.instagram.com';
+    } else if (/twitter|twimg|x\.com/i.test(url)) {
+      autoHeaders['Referer'] = 'https://twitter.com/';
+    } else if (/pinimg|pinterest/i.test(url)) {
+      autoHeaders['Referer'] = 'https://www.pinterest.com/';
+    }
+
     const res = await axios({
       method: 'get',
       url,
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        'Accept': '*/*',
-        ...options.headers,
-      },
       responseType: 'arraybuffer',
       timeout: 60000,
+      maxRedirects: 5,
       ...options,
+      headers: {
+        ...autoHeaders,
+        ...options.headers,
+      },
     });
     return Buffer.from(res.data);
   } catch (err) {
