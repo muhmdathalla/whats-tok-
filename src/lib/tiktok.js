@@ -1,342 +1,172 @@
 import axios from 'axios';
 import { Downloader } from '@tobyg74/tiktok-api-dl';
-import * as btch from 'btch-downloader';
 import * as scrapr from '@coflyn/scrapr';
+import { firstSuccessful, cleanMediaUrl, resolveRedirect } from './scrapr-utils.js';
+
+const SHORT_LINK = /(?:vt|vm|t)\.tiktok\.com|tiktok\.com\/t\//i;
 
 /**
- * Resolve shortened TikTok links (vt.tiktok.com, vm.tiktok.com) to canonical URLs
+ * Resolve shortened TikTok links (vt.tiktok.com, vm.tiktok.com, tiktok.com/t/) to canonical URLs.
+ * Throws a friendly error when TikTok redirects to the homepage (deleted / private post).
  */
 async function resolveTikTokUrl(rawUrl) {
-  if (rawUrl.includes('vt.tiktok.com') || rawUrl.includes('vm.tiktok.com') || rawUrl.includes('/t/')) {
-    try {
-      const res = await axios.get(rawUrl, {
-        maxRedirects: 5,
-        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
-        timeout: 8000
-      });
-      return res.request?.res?.responseUrl || res.config?.url || rawUrl;
-    } catch {
-      return rawUrl;
+  const trimmed = rawUrl.trim();
+  if (!SHORT_LINK.test(trimmed)) return trimmed;
+
+  const finalUrl = await resolveRedirect(trimmed);
+  try {
+    const { pathname } = new URL(finalUrl);
+    if (pathname === '/' || pathname === '') {
+      throw new Error('Postingan TikTok tidak ditemukan (mungkin sudah dihapus atau akun di-private).');
     }
+  } catch (err) {
+    if (err.message.startsWith('Postingan')) throw err;
   }
-  return rawUrl;
+  return finalUrl;
 }
 
 /**
- * Download TikTok media (Video or Photo Slides) with multiple resolution & format options
+ * Build the unified response shape used by both the Web UI and the WhatsApp bot.
+ */
+function buildResult({ title, author, cover, videos = [], images = [], audio }) {
+  title = title || 'TikTok Media';
+  author = (typeof author === 'object' ? (author?.name || author?.nickname || author?.username) : author) || 'Creator';
+  cover = cleanMediaUrl(cover) || undefined;
+  audio = cleanMediaUrl(audio) || undefined;
+  images = [...new Set(images.map(cleanMediaUrl).filter(Boolean))];
+  videos = videos
+    .map(v => ({ ...v, url: cleanMediaUrl(v.url) }))
+    .filter((v, i, arr) => v.url && arr.findIndex(x => x.url === v.url) === i);
+
+  if (images.length > 0) {
+    const formats = images.map((img, idx) => ({
+      label: `Photo Slide #${idx + 1} (Full HD)`,
+      quality: 'Original HD',
+      type: 'image',
+      ext: 'jpg',
+      url: img
+    }));
+    if (audio) {
+      formats.push({ label: 'Original Audio Track (MP3)', quality: 'Original', type: 'audio', ext: 'mp3', url: audio });
+    }
+    return { type: 'images', title, author, images, count: images.length, musicUrl: audio, thumbnail: cover || images[0], formats };
+  }
+
+  if (videos.length > 0) {
+    const formats = videos.map(v => ({
+      label: v.label || `Video No Watermark (${v.quality || 'HD'})`,
+      quality: v.quality || 'HD',
+      type: 'video',
+      ext: 'mp4',
+      url: v.url
+    }));
+    if (audio) {
+      formats.push({ label: 'Background Audio Track (MP3)', quality: 'Original', type: 'audio', ext: 'mp3', url: audio });
+    }
+    if (cover) {
+      formats.push({ label: 'Cover Thumbnail', quality: 'HD', type: 'image', ext: 'jpg', url: cover });
+    }
+    return { type: 'video', title, author, videoUrl: videos[0].url, musicUrl: audio, thumbnail: cover, formats };
+  }
+
+  return null;
+}
+
+/**
+ * Normalize @coflyn/scrapr TikTok output ({ status, result: { downloads: [...] } }).
+ */
+function fromScrapr(res) {
+  if (!res?.status || !res.result) return null;
+  const { title, author, thumbnail, downloads = [] } = res.result;
+  if (!Array.isArray(downloads) || downloads.length === 0) return null;
+
+  const images = [];
+  const videos = [];
+  let audio;
+  for (const d of downloads) {
+    const type = String(d.type || '').toLowerCase();
+    if (type === 'photo' || type === 'image') images.push(d.url);
+    else if (type === 'audio' || type === 'music' || type === 'mp3') audio = audio || d.url;
+    else if (type === 'video' || type === 'mp4') videos.push({ url: d.url, quality: d.quality || 'HD' });
+  }
+
+  // Highest resolution first
+  videos.sort((a, b) => (parseInt(b.quality) || 0) - (parseInt(a.quality) || 0));
+  return buildResult({ title, author, cover: thumbnail, videos, images, audio });
+}
+
+const pick = (v) => (Array.isArray(v) ? v[0] : v);
+
+/**
+ * Normalize @tobyg74/tiktok-api-dl output (v1/v2/v3 differ slightly).
+ */
+function fromTobyg(res) {
+  if (!res || res.status !== 'success' || !res.result) return null;
+  const r = res.result;
+  const audio = pick(r.music?.playUrl) || r.music;
+  const images = Array.isArray(r.images) ? r.images : [];
+  const videoUrl = typeof r.video === 'string'
+    ? r.video
+    : pick(r.video?.playAddr) || pick(r.video?.downloadAddr) || r.video1 || r.video2 || r.videoHD;
+
+  return buildResult({
+    title: r.desc || r.description,
+    author: r.author?.nickname || r.author?.username,
+    cover: pick(r.video?.cover) || pick(r.video?.originCover),
+    videos: videoUrl ? [{ url: videoUrl, quality: 'HD' }] : [],
+    images,
+    audio: typeof audio === 'string' ? audio : undefined
+  });
+}
+
+/**
+ * TikWM public API (often behind Cloudflare; kept as one of the parallel options).
+ */
+async function fromTikWM(url) {
+  const res = await axios.post('https://www.tikwm.com/api/', new URLSearchParams({ url, hd: '1' }), {
+    headers: {
+      'Accept': 'application/json',
+      'User-Agent': 'Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome Mobile Safari/537.36'
+    },
+    timeout: 10000
+  });
+  const data = res.data?.code === 0 ? res.data.data : null;
+  if (!data) return null;
+
+  const videos = [];
+  if (data.hdplay) videos.push({ url: data.hdplay, quality: '1080p', label: 'HD Video (No Watermark 1080p)' });
+  if (data.play) videos.push({ url: data.play, quality: '720p', label: 'Standard Video (No Watermark 720p)' });
+
+  return buildResult({
+    title: data.title,
+    author: data.author?.nickname || data.author?.unique_id,
+    cover: data.origin_cover || data.cover,
+    videos,
+    images: Array.isArray(data.images) ? data.images : [],
+    audio: data.music || data.music_info?.play
+  });
+}
+
+/**
+ * Download TikTok media (Video or Photo Slides).
+ * All providers race in parallel; the first valid result wins.
  * @param {string} rawUrl - TikTok URL
  */
 export async function downloadTikTok(rawUrl) {
   const url = await resolveTikTokUrl(rawUrl);
+  const t = scrapr.tiktok || {};
 
-  // Method 1: @coflyn/scrapr providers (tiktokio, tikdownloader, ssstik, snaptik)
-  if (scrapr && scrapr.tiktok) {
-    const providers = [scrapr.tiktok.tiktokio, scrapr.tiktok.tikdownloader, scrapr.tiktok.ssstik, scrapr.tiktok.snaptik];
-    for (const provider of providers) {
-      if (typeof provider !== 'function') continue;
-      try {
-        const res = await provider(url);
-        if (res && res.status) {
-          const videoUrl = res.video || res.play || res.download || res.nowm || res.downloads?.[0]?.url;
-          const audioUrl = res.audio || res.music || res.audioUrl;
-          const title = res.title || res.desc || 'TikTok Media';
-          const author = res.author || res.nickname || 'Creator';
-          const cover = res.cover || res.thumbnail;
+  const providers = [
+    { name: 'tikdownloader', run: async () => fromScrapr(await t.tikdownloader(url)) },
+    { name: 'ssstik', run: async () => fromScrapr(await t.ssstik(url)) },
+    { name: 'tiktokio', run: async () => fromScrapr(await t.tiktokio(url)) },
+    { name: 'tiktok-api-dl v1', run: async () => fromTobyg(await Downloader(url, { version: 'v1' })) },
+    { name: 'tiktok-api-dl v3', run: async () => fromTobyg(await Downloader(url, { version: 'v3' })) },
+    { name: 'tikwm', run: () => fromTikWM(url) }
+  ].filter(p => p.name.startsWith('tiktok-api-dl') || p.name === 'tikwm' || typeof t[p.name] === 'function');
 
-          // Check for images/slide
-          if (Array.isArray(res.images) && res.images.length > 0) {
-            const formats = res.images.map((img, idx) => ({
-              label: `Photo Slide #${idx + 1} (Full HD)`,
-              quality: 'Original HD',
-              type: 'image',
-              ext: 'jpg',
-              url: img
-            }));
-            if (audioUrl) {
-              formats.push({
-                label: 'Original Audio Track (MP3)',
-                quality: 'Original',
-                type: 'audio',
-                ext: 'mp3',
-                url: audioUrl
-              });
-            }
-            return {
-              type: 'images',
-              title,
-              author,
-              images: res.images,
-              count: res.images.length,
-              musicUrl: audioUrl,
-              thumbnail: cover,
-              formats
-            };
-          }
+  const result = await firstSuccessful(providers, { timeoutMs: 20000, tag: 'TikTok' });
+  if (result) return result;
 
-          if (videoUrl) {
-            const formats = [
-              {
-                label: 'HD Video (No Watermark)',
-                quality: 'HD',
-                type: 'video',
-                ext: 'mp4',
-                url: videoUrl
-              },
-              ...(audioUrl ? [{
-                label: 'Background Audio Track (MP3)',
-                quality: 'Original',
-                type: 'audio',
-                ext: 'mp3',
-                url: audioUrl
-              }] : []),
-              ...(cover ? [{
-                label: 'Cover Thumbnail',
-                quality: 'HD',
-                type: 'image',
-                ext: 'jpg',
-                url: cover
-              }] : [])
-            ];
-
-            return {
-              type: 'video',
-              title,
-              author,
-              videoUrl,
-              musicUrl: audioUrl,
-              thumbnail: cover,
-              formats
-            };
-          }
-        }
-      } catch (err) {
-        // Try next provider
-      }
-    }
-  }
-
-  // Method 2: TikWM API (sangat stabil untuk slide foto dan video no-watermark)
-  try {
-    const res = await axios.post('https://www.tikwm.com/api/', new URLSearchParams({
-      url: url,
-      hd: '1'
-    }), {
-      headers: {
-        'Accept': 'application/json',
-        'Cookie': 'current_language=en',
-        'User-Agent': 'Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome Mobile Safari/537.36'
-      },
-      timeout: 15000
-    });
-
-    if (res.data && res.data.code === 0 && res.data.data) {
-      const data = res.data.data;
-      const title = data.title || 'TikTok Media';
-      const author = data.author?.nickname || data.author?.unique_id || 'Creator';
-      const musicUrl = data.music || data.music_info?.play;
-      const coverUrl = data.origin_cover || data.cover;
-
-      // Cek apakah postingan berupa Photo Slide / Multi-foto
-      if (Array.isArray(data.images) && data.images.length > 0) {
-        const formats = data.images.map((img, idx) => ({
-          label: `Photo Slide #${idx + 1} (Full HD)`,
-          quality: 'Original HD',
-          type: 'image',
-          ext: 'jpg',
-          url: img
-        }));
-
-        if (musicUrl) {
-          formats.push({
-            label: 'Original Audio Track (MP3)',
-            quality: 'Original',
-            type: 'audio',
-            ext: 'mp3',
-            url: musicUrl
-          });
-        }
-
-        return {
-          type: 'images',
-          title,
-          author,
-          images: data.images,
-          count: data.images.length,
-          musicUrl,
-          thumbnail: coverUrl,
-          formats
-        };
-      }
-
-      // Jika postingan berupa Video
-      if (data.play || data.wmplay || data.hdplay) {
-        const hdVideo = data.hdplay || data.play;
-        const sdVideo = data.play || data.hdplay;
-
-        const formats = [];
-        if (data.hdplay) {
-          formats.push({
-            label: 'HD Video (No Watermark 1080p)',
-            quality: '1080p HD',
-            type: 'video',
-            ext: 'mp4',
-            url: data.hdplay
-          });
-        }
-        if (sdVideo) {
-          formats.push({
-            label: 'Standard Video (No Watermark 720p)',
-            quality: '720p',
-            type: 'video',
-            ext: 'mp4',
-            url: sdVideo
-          });
-        }
-        if (data.wmplay) {
-          formats.push({
-            label: 'Original Video (With Watermark)',
-            quality: 'SD',
-            type: 'video',
-            ext: 'mp4',
-            url: data.wmplay
-          });
-        }
-        if (musicUrl) {
-          formats.push({
-            label: 'Background Audio Track (MP3)',
-            quality: 'Original',
-            type: 'audio',
-            ext: 'mp3',
-            url: musicUrl
-          });
-        }
-        if (coverUrl) {
-          formats.push({
-            label: 'Cover Thumbnail (HD)',
-            quality: 'HD',
-            type: 'image',
-            ext: 'jpg',
-            url: coverUrl
-          });
-        }
-
-        return {
-          type: 'video',
-          title,
-          author,
-          videoUrl: hdVideo || sdVideo,
-          musicUrl,
-          thumbnail: coverUrl,
-          formats
-        };
-      }
-    }
-  } catch (err) {
-    console.warn('[TikTok] TikWM gagal, mencoba metode alternatif:', err.message);
-  }
-
-  // Method 2: @tobyg74/tiktok-api-dl
-  try {
-    const dlResult = await Downloader(url, { version: 'v2' }).catch(() => Downloader(url, { version: 'v1' }));
-    if (dlResult && dlResult.status === 'success' && dlResult.result) {
-      const result = dlResult.result;
-      const title = result.description || 'TikTok Media';
-      const author = result.author?.nickname || result.author?.username || 'Creator';
-      const musicUrl = result.music?.playUrl;
-
-      if (result.type === 'image' && Array.isArray(result.images) && result.images.length > 0) {
-        const formats = result.images.map((img, idx) => ({
-          label: `Photo Slide #${idx + 1}`,
-          quality: 'HD',
-          type: 'image',
-          ext: 'jpg',
-          url: img
-        }));
-        if (musicUrl) {
-          formats.push({
-            label: 'Audio Track',
-            quality: 'Original',
-            type: 'audio',
-            ext: 'mp3',
-            url: musicUrl
-          });
-        }
-        return {
-          type: 'images',
-          title,
-          author,
-          images: result.images,
-          count: result.images.length,
-          musicUrl,
-          formats
-        };
-      }
-
-      if (result.video) {
-        const videoUrl = typeof result.video === 'string' ? result.video : (result.video.playAddr?.[0] || result.video.downloadAddr?.[0]);
-        if (videoUrl) {
-          return {
-            type: 'video',
-            title,
-            author,
-            videoUrl,
-            musicUrl,
-            formats: [
-              {
-                label: 'HD Video (No Watermark)',
-                quality: 'HD',
-                type: 'video',
-                ext: 'mp4',
-                url: videoUrl
-              },
-              ...(musicUrl ? [{
-                label: 'Audio Track (MP3)',
-                quality: 'Original',
-                type: 'audio',
-                ext: 'mp3',
-                url: musicUrl
-              }] : [])
-            ]
-          };
-        }
-      }
-    }
-  } catch (err) {
-    console.warn('[TikTok] tiktok-api-dl gagal, mencoba btch:', err.message);
-  }
-
-  // Method 3: btch-downloader ttdl
-  try {
-    const data = await btch.ttdl(url);
-    if (data && (data.video || data.video_nowm || data.play)) {
-      const videoUrl = data.video_nowm || data.video || data.play;
-      return {
-        type: 'video',
-        title: data.title || 'TikTok Video',
-        author: data.author || 'Creator',
-        videoUrl,
-        musicUrl: data.audio,
-        formats: [
-          {
-            label: 'Standard Video',
-            quality: 'SD',
-            type: 'video',
-            ext: 'mp4',
-            url: videoUrl
-          },
-          ...(data.audio ? [{
-            label: 'Audio Track (MP3)',
-            quality: 'Original',
-            type: 'audio',
-            ext: 'mp3',
-            url: data.audio
-          }] : [])
-        ]
-      };
-    }
-  } catch (err) {
-    console.warn('[TikTok] btch-downloader gagal:', err.message);
-  }
-
-  throw new Error('Gagal mengekstrak media dari link TikTok yang diberikan.');
+  throw new Error('Gagal mengekstrak media TikTok. Pastikan link valid & postingan tidak private, lalu coba lagi.');
 }
