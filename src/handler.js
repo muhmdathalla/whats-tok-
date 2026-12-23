@@ -467,7 +467,7 @@ async function streamToBuffer(stream, maxBytes = 70 * 1024 * 1024) {
       size += chunk.length;
       if (size > maxBytes) {
         stream.destroy();
-        reject(new Error('Ukuran video melebihi batas WhatsApp (70MB). Gunakan Web untuk mengunduh video panjang: https://whats-tok.vercel.app'));
+        reject(new Error('Ukuran video melebihi batas WhatsApp (70MB). Gunakan Web untuk mengunduh video panjang: https://convml.vercel.app'));
       } else {
         chunks.push(chunk);
       }
