@@ -116,6 +116,7 @@
         <nav class="flex items-center gap-1 ml-1 sm:ml-3 p-0.5 rounded-lg bg-zinc-900 border border-subtle font-mono text-[11px]">
           <button type="button" data-nav="extractor" class="nav-tab px-2.5 py-1 rounded-md bg-white text-black font-semibold transition-all cursor-pointer">Extractor</button>
           <button type="button" data-nav="doksli" class="nav-tab px-2.5 py-1 rounded-md text-zinc-400 hover:text-white transition-all cursor-pointer">Doksli</button>
+          <button type="button" data-nav="ml" class="nav-tab px-2.5 py-1 rounded-md text-zinc-400 hover:text-white transition-all cursor-pointer">ML Analyst</button>
         </nav>
       </div>
 
@@ -474,6 +475,92 @@
         </div>
 
         <div id="doksliGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ML ANALYST TAB: Screenshot Vision + M1-M6 Pro Draft & Counter Analyzer -->
+    <section id="mlAnalystView" class="hidden space-y-6 animate-in">
+      <div class="space-y-2">
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 rounded bg-white text-black font-mono text-[10px] font-bold uppercase tracking-wider">MLBB Pro Analyst</span>
+          <span class="text-[11px] font-mono text-zinc-400">M1–M6 Championship Playbook</span>
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-semibold tracking-tight text-white">MLBB Draft &amp; Match Analyst</h1>
+        <p class="text-zinc-400 text-xs sm:text-sm leading-relaxed">
+          Upload a Draft Pick / Scoreboard screenshot or pick enemy heroes below to get pro counter picks, anti-heal &amp; defense itemization, and macro gameplans inspired by M1–M6 champions.
+        </p>
+      </div>
+
+      <!-- 1. Screenshot Upload Analyzer -->
+      <div class="rounded-xl border border-subtle bg-zinc-900 p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-mono uppercase tracking-widest text-zinc-400">Upload Draft / Match Screenshot</span>
+          <span id="mlVisionBadge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-zinc-950 border border-subtle text-zinc-400">Checking Vision AI...</span>
+        </div>
+        <div class="flex flex-col sm:flex-row gap-3 items-stretch">
+          <label class="flex-1 border border-dashed border-zinc-700 hover:border-zinc-500 rounded-lg p-4 bg-zinc-950/70 flex flex-col items-center justify-center text-center cursor-pointer transition-colors min-h-[110px]">
+            <i data-lucide="image-plus" class="w-5 h-5 text-zinc-400 mb-1.5"></i>
+            <span id="mlFileLabel" class="text-xs font-mono text-zinc-300">Tap to upload MLBB screenshot (Draft / Scoreboard)</span>
+            <input id="mlScreenshotInput" type="file" accept="image/*" class="hidden" />
+          </label>
+          <img id="mlScreenshotPreview" class="hidden w-full sm:w-40 h-28 object-cover rounded-lg border border-subtle bg-black" />
+        </div>
+        <div class="flex flex-col sm:flex-row gap-2">
+          <input id="mlNotesInput" type="text" placeholder="Optional note (e.g. saya main Roam / Gold Lane, cara counter ini gimana?)" class="flex-1 bg-zinc-950 border border-subtle rounded-lg px-3 py-2 text-xs font-mono text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-zinc-500" />
+          <button id="mlAnalyzeScreenshotBtn" type="button" disabled class="px-4 py-2.5 bg-white hover:bg-zinc-200 disabled:opacity-40 text-black font-semibold rounded-lg text-xs font-mono flex items-center justify-center gap-1.5 shrink-0 transition-colors">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+            <span>Analyze Screenshot</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 2. Interactive Enemy Draft Counter Picker (Always works offline/no key) -->
+      <div class="rounded-xl border border-subtle bg-zinc-900 p-4 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-subtle pb-3">
+          <div>
+            <h2 class="text-xs font-mono font-semibold uppercase tracking-wider text-white">Enemy Draft Counter Picker</h2>
+            <p class="text-[11px] font-mono text-zinc-400">Select 1–5 enemy heroes (<span id="mlSelectedCount">0</span>/5 selected)</p>
+          </div>
+          <select id="mlTargetRole" class="bg-zinc-950 border border-subtle rounded-lg px-3 py-1.5 text-xs font-mono text-zinc-200">
+            <option value="all">Recommend: All Lanes</option>
+            <option value="Jungle">My Role: Jungle</option>
+            <option value="Roam">My Role: Roam</option>
+            <option value="Mid">My Role: Mid Lane</option>
+            <option value="EXP">My Role: EXP Lane</option>
+            <option value="Gold">My Role: Gold Lane</option>
+          </select>
+        </div>
+
+        <div id="mlSelectedBar" class="hidden flex flex-wrap items-center gap-1.5 p-2 rounded-lg bg-zinc-950 border border-subtle">
+          <span class="text-[10px] font-mono text-zinc-500 uppercase mr-1">Enemy:</span>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-2">
+          <input id="mlHeroSearch" type="text" placeholder="Filter hero (e.g. Fanny, Estes, Hayabusa, Zhuxin)..." class="flex-1 bg-zinc-950 border border-subtle rounded-lg px-3 py-2 text-xs font-mono text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-zinc-500" />
+          <button id="mlClearHeroesBtn" type="button" class="px-3 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-lg text-xs font-mono border border-subtle">Reset</button>
+        </div>
+
+        <div id="mlHeroPool" class="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto pr-1">
+          <!-- Populated dynamically -->
+        </div>
+
+        <button id="mlAnalyzeDraftBtn" type="button" class="w-full py-3 bg-white hover:bg-zinc-200 text-black font-semibold rounded-lg text-xs font-mono flex items-center justify-center gap-2 transition-colors">
+          <i data-lucide="crosshair" class="w-4 h-4"></i>
+          <span>Analyze Counter Picks &amp; Items</span>
+        </button>
+      </div>
+
+      <!-- 3. Analysis Output -->
+      <div id="mlResultCard" class="hidden rounded-xl border border-white/20 bg-zinc-900 p-5 space-y-4 animate-in">
+        <!-- Populated dynamically -->
+      </div>
+
+      <!-- 4. M1-M6 World Championship Playbook -->
+      <div class="space-y-3 border-t border-subtle pt-5">
+        <h3 class="text-xs font-mono font-semibold uppercase tracking-wider text-zinc-400">M1–M6 World Championship Draft Lessons</h3>
+        <div id="mlPlaybookGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <!-- Populated dynamically -->
         </div>
       </div>
@@ -1174,10 +1261,12 @@
     // =========================================================
     const extractorView = document.getElementById('extractorView');
     const doksliView = document.getElementById('doksliView');
+    const mlAnalystView = document.getElementById('mlAnalystView');
     const navTabs = document.querySelectorAll('.nav-tab');
     let doksliLoaded = false;
     let doksliStickers = [];
     let doksliCat = 'all';
+    let mlLoaded = false;
 
     navTabs.forEach(tab => {
       tab.addEventListener('click', () => {
@@ -1191,8 +1280,12 @@
         });
         extractorView.classList.toggle('hidden', target !== 'extractor');
         doksliView.classList.toggle('hidden', target !== 'doksli');
+        mlAnalystView.classList.toggle('hidden', target !== 'ml');
         if (target === 'doksli' && !doksliLoaded) {
           loadDoksliStickers();
+        }
+        if (target === 'ml' && !mlLoaded) {
+          loadMlKnowledge();
         }
         lucide.createIcons();
       });
@@ -1464,6 +1557,274 @@
         loadImageToEditor(dataUrl, item.title, true);
       };
       reader.readAsDataURL(file);
+    });
+
+    // =========================================================
+    // MLBB PRO ANALYST (M1-M6 PLAYBOOK + VISION + COUNTER ENGINE)
+    // =========================================================
+    let mlHeroes = [];
+    let mlSelectedEnemies = [];
+    let mlScreenshotDataUrl = '';
+    let mlScreenshotMime = 'image/jpeg';
+
+    async function loadMlKnowledge() {
+      mlLoaded = true;
+      try {
+        const resp = await fetch('/api/ml/knowledge');
+        const data = await resp.json();
+        if (!data.success) return;
+
+        const badge = document.getElementById('mlVisionBadge');
+        if (data.visionEnabled) {
+          badge.textContent = 'Vision AI: Active';
+          badge.classList.add('text-emerald-400', 'border-emerald-900/50');
+        } else {
+          badge.textContent = 'Draft Engine Ready (Set GEMINI_API_KEY for Vision)';
+        }
+
+        mlHeroes = data.heroes || [];
+        renderMlHeroPool();
+
+        const pbGrid = document.getElementById('mlPlaybookGrid');
+        pbGrid.innerHTML = (data.playbook || []).map(p => `
+          <div class="rounded-lg border border-subtle bg-zinc-900/60 p-3.5 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="px-2 py-0.5 rounded bg-white text-black font-mono text-[10px] font-bold">${p.era}</span>
+              <span class="text-[11px] font-mono text-zinc-400">${p.champion}</span>
+            </div>
+            <p class="text-xs font-semibold text-white">${p.theme}</p>
+            <p class="text-[11px] text-zinc-400 leading-relaxed">${p.lesson}</p>
+            <p class="text-[10px] font-mono text-zinc-500">Key Picks: ${p.keyPicks.join(', ')}</p>
+          </div>
+        `).join('');
+      } catch {}
+    }
+
+    function renderMlHeroPool() {
+      const q = (document.getElementById('mlHeroSearch').value || '').trim().toLowerCase();
+      const pool = document.getElementById('mlHeroPool');
+      const filtered = mlHeroes.filter(h => !q || h.name.toLowerCase().includes(q) || h.role.toLowerCase().includes(q));
+      pool.innerHTML = filtered.map(h => {
+        const active = mlSelectedEnemies.includes(h.name);
+        return `
+          <button type="button" data-hero="${h.name}" class="ml-hero-btn px-2.5 py-1 rounded-md text-[11px] font-mono border transition-colors ${active ? 'border-white bg-white text-black font-semibold' : 'border-subtle bg-zinc-950 text-zinc-300 hover:border-zinc-500'}">
+            ${h.name} <span class="opacity-60 text-[9px]">${h.role}</span>
+          </button>
+        `;
+      }).join('');
+
+      pool.querySelectorAll('.ml-hero-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const name = btn.dataset.hero;
+          if (mlSelectedEnemies.includes(name)) {
+            mlSelectedEnemies = mlSelectedEnemies.filter(x => x !== name);
+          } else if (mlSelectedEnemies.length < 5) {
+            mlSelectedEnemies.push(name);
+          } else {
+            showToast('Maximum 5 enemy heroes');
+            return;
+          }
+          renderMlSelectedBar();
+          renderMlHeroPool();
+        });
+      });
+    }
+
+    function renderMlSelectedBar() {
+      document.getElementById('mlSelectedCount').textContent = mlSelectedEnemies.length;
+      const bar = document.getElementById('mlSelectedBar');
+      bar.querySelectorAll('.ml-sel-pill').forEach(el => el.remove());
+      bar.classList.toggle('hidden', mlSelectedEnemies.length === 0);
+      mlSelectedEnemies.forEach(name => {
+        const pill = document.createElement('button');
+        pill.type = 'button';
+        pill.className = 'ml-sel-pill px-2 py-0.5 rounded bg-white text-black text-[10px] font-mono font-semibold flex items-center gap-1';
+        pill.innerHTML = `<span>${name}</span><span>×</span>`;
+        pill.addEventListener('click', () => {
+          mlSelectedEnemies = mlSelectedEnemies.filter(x => x !== name);
+          renderMlSelectedBar();
+          renderMlHeroPool();
+        });
+        bar.appendChild(pill);
+      });
+    }
+
+    document.getElementById('mlHeroSearch')?.addEventListener('input', renderMlHeroPool);
+    document.getElementById('mlClearHeroesBtn')?.addEventListener('click', () => {
+      mlSelectedEnemies = [];
+      renderMlSelectedBar();
+      renderMlHeroPool();
+    });
+
+    document.getElementById('mlScreenshotInput')?.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      mlScreenshotMime = file.type || 'image/jpeg';
+      document.getElementById('mlFileLabel').textContent = file.name;
+      const reader = new FileReader();
+      reader.onload = () => {
+        mlScreenshotDataUrl = reader.result;
+        const prev = document.getElementById('mlScreenshotPreview');
+        prev.src = mlScreenshotDataUrl;
+        prev.classList.remove('hidden');
+        document.getElementById('mlAnalyzeScreenshotBtn').disabled = false;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    function renderMlAnalysisResult(data) {
+      const card = document.getElementById('mlResultCard');
+      card.classList.remove('hidden');
+
+      if (data.mode === 'needs_vision_key') {
+        card.innerHTML = `
+          <div class="space-y-2 text-xs font-mono">
+            <p class="text-amber-300 font-semibold">Vision AI Key Required for Automatic Screenshot Reading</p>
+            <p class="text-zinc-300 leading-relaxed">${data.message}</p>
+            <p class="text-zinc-400">Tip: Select the enemy heroes you see in your screenshot using the <strong>Enemy Draft Counter Picker</strong> right above for instant counter picks &amp; itemization!</p>
+          </div>
+        `;
+        card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+
+      if (data.mode === 'vision-ai') {
+        const escaped = String(data.analysisText || '').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
+        card.innerHTML = `
+          <div class="space-y-3">
+            <div class="flex items-center justify-between border-b border-subtle pb-2">
+              <span class="px-2 py-0.5 rounded bg-white text-black text-[10px] font-mono font-bold uppercase">Vision AI Analysis</span>
+              <span class="text-[10px] font-mono text-zinc-400">M1–M6 Pro Meta Context</span>
+            </div>
+            <div class="text-xs sm:text-sm text-zinc-200 leading-relaxed font-sans">${escaped}</div>
+          </div>
+        `;
+        card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+
+      // Rule-based Draft Engine result
+      card.innerHTML = `
+        <div class="space-y-5">
+          <div class="flex items-center justify-between border-b border-subtle pb-3">
+            <div>
+              <span class="px-2 py-0.5 rounded bg-white text-black text-[10px] font-mono font-bold uppercase">Counter Report</span>
+              <h3 class="text-sm font-semibold text-white mt-1.5">Against: ${data.enemies.map(e => e.name).join(', ')}</h3>
+            </div>
+            ${data.mSeriesRef ? `<span class="text-[10px] font-mono px-2 py-1 rounded bg-zinc-950 border border-subtle text-zinc-300">${data.mSeriesRef.era} Meta</span>` : ''}
+          </div>
+
+          ${data.threats?.length ? `
+            <div class="space-y-1.5">
+              <p class="text-[10px] font-mono uppercase tracking-wider text-zinc-400">Enemy Win Conditions &amp; Threats</p>
+              <ul class="space-y-1 text-xs text-zinc-200">
+                ${data.threats.map(t => `<li class="flex items-start gap-2"><span class="text-white">•</span><span>${t}</span></li>`).join('')}
+              </ul>
+            </div>
+          ` : ''}
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="space-y-2">
+              <p class="text-[10px] font-mono uppercase tracking-wider text-zinc-400">Top Counter Picks</p>
+              <div class="space-y-1.5">
+                ${(data.counterPicks || []).map(c => `
+                  <div class="p-2 rounded-lg bg-zinc-950 border border-subtle flex items-center justify-between gap-2">
+                    <div>
+                      <p class="text-xs font-semibold text-white">${c.name} <span class="text-[10px] font-mono text-zinc-400">(${c.role})</span></p>
+                      <p class="text-[10px] font-mono text-zinc-500">Counters: ${c.against.join(', ')}</p>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <p class="text-[10px] font-mono uppercase tracking-wider text-zinc-400">Priority Counter Items</p>
+              <div class="space-y-1.5">
+                ${(data.priorityItems || []).map(it => `
+                  <div class="p-2 rounded-lg bg-zinc-950 border border-subtle">
+                    <p class="text-xs font-semibold text-white">${it.name}</p>
+                    <p class="text-[10px] font-mono text-zinc-500">For: ${it.reasons.join(', ')}</p>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+
+          <div class="space-y-1.5 border-t border-subtle pt-3">
+            <p class="text-[10px] font-mono uppercase tracking-wider text-zinc-400">M-Series Macro Gameplan</p>
+            <ul class="space-y-1 text-xs text-zinc-300">
+              ${(data.gameplan || []).map(g => `<li>• ${g}</li>`).join('')}
+            </ul>
+          </div>
+
+          <div class="space-y-2 border-t border-subtle pt-3">
+            <p class="text-[10px] font-mono uppercase tracking-wider text-zinc-400">Lane &amp; Spell Tips per Enemy</p>
+            <div class="space-y-1.5">
+              ${data.enemies.map(e => `
+                <div class="p-2.5 rounded-lg bg-zinc-950 border border-subtle text-xs space-y-0.5">
+                  <div class="flex items-center justify-between font-mono">
+                    <span class="font-semibold text-white">${e.name} (${e.role})</span>
+                    <span class="text-[10px] text-zinc-400">Spell: ${e.spell}</span>
+                  </div>
+                  <p class="text-zinc-400 text-[11px]">${e.tip}</p>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+      card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    document.getElementById('mlAnalyzeScreenshotBtn')?.addEventListener('click', async () => {
+      if (!mlScreenshotDataUrl) return;
+      const btn = document.getElementById('mlAnalyzeScreenshotBtn');
+      btn.disabled = true;
+      try {
+        const resp = await fetch('/api/ml/analyze', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            imageBase64: mlScreenshotDataUrl,
+            mimeType: mlScreenshotMime,
+            notes: document.getElementById('mlNotesInput').value.trim()
+          })
+        });
+        const data = await resp.json();
+        if (!data.success) throw new Error(data.error || 'Analysis failed');
+        renderMlAnalysisResult(data);
+      } catch (err) {
+        showToast(err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('mlAnalyzeDraftBtn')?.addEventListener('click', async () => {
+      if (mlSelectedEnemies.length === 0) {
+        showToast('Select at least 1 enemy hero first');
+        return;
+      }
+      const btn = document.getElementById('mlAnalyzeDraftBtn');
+      btn.disabled = true;
+      try {
+        const resp = await fetch('/api/ml/analyze', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            enemyHeroes: mlSelectedEnemies,
+            targetRole: document.getElementById('mlTargetRole').value
+          })
+        });
+        const data = await resp.json();
+        if (!data.success) throw new Error(data.error || 'Analysis failed');
+        renderMlAnalysisResult(data);
+      } catch (err) {
+        showToast(err.message);
+      } finally {
+        btn.disabled = false;
+      }
     });
   </script>
 </body>

@@ -13,6 +13,7 @@ import { SearchType } from '@distube/ytdl-core';
 import { downloadMedia, detectPlatform } from './lib/downloader.js';
 import { getYtdlInstance } from './lib/youtube.js';
 import { getBuffer } from './utils/helpers.js';
+import { M_SERIES_PLAYBOOK, listSupportedHeroes, analyzeDraftRuleBased, analyzeScreenshotWithVision } from './lib/ml-analyst.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -21,8 +22,8 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.use(cors());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: '12mb' }));
+app.use(express.urlencoded({ extended: true, limit: '12mb' }));
 
 // Serve frontend static files
 app.use(express.static(path.join(__dirname, '../public')));
@@ -629,6 +630,47 @@ app.post('/api/doksli/import', async (req, res) => {
     });
   } catch (err) {
     res.status(500).json({ success: false, error: `Gagal mengimpor gambar: ${err.message}` });
+  }
+});
+
+/**
+ * GET /api/ml/knowledge
+ * Returns M1-M6 World Championship playbook and supported hero list
+ */
+app.get('/api/ml/knowledge', (req, res) => {
+  res.json({
+    success: true,
+    visionEnabled: Boolean(process.env.GEMINI_API_KEY),
+    playbook: M_SERIES_PLAYBOOK,
+    heroes: listSupportedHeroes()
+  });
+});
+
+/**
+ * POST /api/ml/analyze
+ * Analyze either an uploaded MLBB screenshot (Vision AI) or selected enemy draft heroes
+ */
+app.post('/api/ml/analyze', async (req, res) => {
+  const { imageBase64, mimeType, notes, enemyHeroes, allyHeroes, targetRole } = req.body || {};
+
+  try {
+    if (imageBase64) {
+      const visionResult = await analyzeScreenshotWithVision({ imageBase64, mimeType, notes });
+      return res.json({ success: true, ...visionResult });
+    }
+
+    if (Array.isArray(enemyHeroes) && enemyHeroes.length > 0) {
+      const draftResult = analyzeDraftRuleBased({ enemyHeroes, allyHeroes, targetRole });
+      return res.json({ success: true, ...draftResult });
+    }
+
+    return res.status(400).json({
+      success: false,
+      error: 'Upload screenshot MLBB atau pilih minimal 1 hero musuh untuk dianalisis.'
+    });
+  } catch (err) {
+    console.error('[ML Analyst Error]:', err.message);
+    res.status(500).json({ success: false, error: err.message });
   }
 });
 
