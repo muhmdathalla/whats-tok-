@@ -13,10 +13,14 @@ export async function downloadSpotify(url) {
       const title = trackInfo.title;
       const artist = trackInfo.artist || 'Unknown Artist';
       const album = trackInfo.album || 'Spotify Music';
-      const cover = trackInfo.albumCoverURL;
-      const query = encodeURIComponent(`${artist} - ${title}`);
+      const year = trackInfo.year ? String(trackInfo.year).slice(0, 4) : '';
+      const cover = trackInfo.albumCoverURL || '';
 
-      const baseStreamUrl = `/api/stream/music?q=${query}&title=${encodeURIComponent(title)}&artist=${encodeURIComponent(artist)}`;
+      const params = new URLSearchParams({ q: `${artist} - ${title}`, title, artist });
+      if (album) params.set('album', album);
+      if (year) params.set('year', year);
+      if (cover) params.set('cover', cover);
+      const baseStreamUrl = `/api/stream/music?${params.toString()}`;
 
       const formats = [
         {
@@ -75,7 +79,7 @@ export async function downloadSpotify(url) {
         cover,
         thumbnail: cover,
         downloadUrl: `${baseStreamUrl}&format=mp3&bitrate=320k`,
-        fileName: `${artist} - ${title}.mp3`,
+        fileName: `${title}.mp3`,
         formats
       };
     }

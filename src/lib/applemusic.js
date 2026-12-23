@@ -42,24 +42,57 @@ export async function downloadAppleMusic(url) {
     const rawTitle = $('meta[property="og:title"]').attr('content') || $('title').text() || '';
     const desc = $('meta[property="og:description"]').attr('content') || '';
     const ogImage = $('meta[property="og:image"]').attr('content') || '';
+    const releaseMeta = $('meta[property="music:release_date"]').attr('content') || '';
 
-    const { title, artist } = parseAppleTitle(rawTitle);
-    const cover = ogImage ? ogImage.replace(/\/\d+x\d+[^.]*\./, '/1200x1200bb.') : ogImage;
-
-    // Extract official track duration from Apple Music HTML (ISO 8601 e.g. PT3M20S or seconds)
+    let { title, artist } = parseAppleTitle(rawTitle);
+    let album = '';
+    let year = releaseMeta ? releaseMeta.slice(0, 4) : '';
+    let ldCover = '';
     let durationSec = 0;
-    const htmlStr = typeof res.data === 'string' ? res.data : '';
-    const isoMatch = htmlStr.match(/"duration":"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?"/i);
-    if (isoMatch) {
-      durationSec = (Number(isoMatch[1] || 0) * 3600) + (Number(isoMatch[2] || 0) * 60) + Number(isoMatch[3] || 0);
-    } else {
-      const secMatch = htmlStr.match(/music:duration"\s+content="(\d+)"/i);
-      if (secMatch) durationSec = Number(secMatch[1]);
+
+    // Parse official JSON-LD for exact title, artist, album, year, duration, square cover
+    $('script[type="application/ld+json"]').each((_, el) => {
+      try {
+        const ld = JSON.parse($(el).html() || '{}');
+        if (ld.name) title = ld.name;
+        const ldArtist = Array.isArray(ld.byArtist) ? ld.byArtist[0]?.name : ld.byArtist?.name
+          || (Array.isArray(ld.audio?.byArtist) ? ld.audio.byArtist[0]?.name : ld.audio?.byArtist?.name);
+        if (ldArtist) artist = ldArtist;
+        if (ld.audio?.inAlbum?.name) album = ld.audio.inAlbum.name;
+        if (ld.audio?.inAlbum?.image) ldCover = ld.audio.inAlbum.image;
+        if (ld.datePublished) year = String(ld.datePublished).slice(0, 4);
+        if (ld.timeRequired) {
+          const m = String(ld.timeRequired).match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/i);
+          if (m) durationSec = (Number(m[1] || 0) * 3600) + (Number(m[2] || 0) * 60) + Number(m[3] || 0);
+        }
+      } catch {}
+    });
+
+    const rawCover = ldCover || ogImage;
+    const cover = rawCover ? rawCover.replace(/\/\d+x\d+[^.]*\.\w+$/, '/1200x1200bb.jpg') : '';
+
+    if (!durationSec) {
+      const htmlStr = typeof res.data === 'string' ? res.data : '';
+      const isoMatch = htmlStr.match(/"duration":"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?"/i);
+      if (isoMatch) {
+        durationSec = (Number(isoMatch[1] || 0) * 3600) + (Number(isoMatch[2] || 0) * 60) + Number(isoMatch[3] || 0);
+      } else {
+        const secMatch = htmlStr.match(/music:duration"\s+content="(\d+)"/i);
+        if (secMatch) durationSec = Number(secMatch[1]);
+      }
     }
 
     const query = encodeURIComponent(`${artist} - ${title}`);
-    const durParam = durationSec > 0 ? `&duration=${durationSec}` : '';
-    const baseStreamUrl = `/api/stream/music?q=${query}&title=${encodeURIComponent(title)}&artist=${encodeURIComponent(artist)}${durParam}`;
+    const params = new URLSearchParams({
+      q: `${artist} - ${title}`,
+      title,
+      artist
+    });
+    if (album) params.set('album', album);
+    if (year) params.set('year', year);
+    if (cover) params.set('cover', cover);
+    if (durationSec > 0) params.set('duration', String(durationSec));
+    const baseStreamUrl = `/api/stream/music?${params.toString()}`;
 
     const formats = [
       {
@@ -113,11 +146,13 @@ export async function downloadAppleMusic(url) {
       type: 'audio',
       title,
       artist,
+      album: album || undefined,
+      year: year || undefined,
       desc,
       cover,
       thumbnail: cover,
       downloadUrl: `${baseStreamUrl}&format=mp3&bitrate=320k`,
-      fileName: `${artist} - ${title}.mp3`,
+      fileName: `${title}.mp3`,
       formats
     };
   } catch (err) {

@@ -1,6 +1,9 @@
 import express from 'express';
 import cors from 'cors';
 import path from 'path';
+import os from 'os';
+import fs from 'fs';
+import { pipeline } from 'stream/promises';
 import axios from 'axios';
 import { fileURLToPath } from 'url';
 import { spawn } from 'child_process';
@@ -187,10 +190,17 @@ async function findBestOfficialAudioUrl(ytdl, query, targetDurationSec = 0) {
  * Supports YouTube Music, Spotify, Apple Music, and YouTube Audio
  */
 app.get(['/api/stream/music', '/api/stream/spotify'], async (req, res) => {
-  const { url, q, title, artist, duration, format = 'mp3', bitrate = '320k', fx = 'normal', download } = req.query;
+  const { url, q, title, artist, album, year, cover, duration, format = 'mp3', bitrate = '320k', fx = 'normal', download } = req.query;
   const targetFormat = (format || 'mp3').toLowerCase();
   const moodFx = (fx || 'normal').toLowerCase();
   const targetDurationSec = Number(duration) || 0;
+
+  const tempFiles = [];
+  const cleanupTemp = () => {
+    for (const f of tempFiles) {
+      try { if (fs.existsSync(f)) fs.unlinkSync(f); } catch {}
+    }
+  };
 
   try {
     const ytdl = getYtdlInstance();
@@ -214,11 +224,10 @@ app.get(['/api/stream/music', '/api/stream/spotify'], async (req, res) => {
       return res.status(404).send('Audio stream not available for this media.');
     }
 
-    const rawTitle = title || info.videoDetails?.title || 'audio_track';
-    const cleanTitle = (artist ? `${artist} - ${rawTitle}` : rawTitle).replace(/[^\w\s-.]/gi, '').slice(0, 50).trim();
+    const trackTitle = (title || info.videoDetails?.title || 'audio_track').trim();
+    const cleanTitle = trackTitle.replace(/[^\w\s-.]/gi, '').slice(0, 60).trim() || 'audio_track';
     const filename = `${cleanTitle}.${targetFormat}`;
 
-    // Set MIME Types & Download Disposition
     const mimeMap = {
       mp3: 'audio/mpeg',
       wav: 'audio/wav',
@@ -226,7 +235,86 @@ app.get(['/api/stream/music', '/api/stream/spotify'], async (req, res) => {
       m4a: 'audio/mp4',
       aac: 'audio/aac'
     };
-    res.setHeader('Content-Type', mimeMap[targetFormat] || 'audio/mpeg');
+    const contentType = mimeMap[targetFormat] || 'audio/mpeg';
+
+    const fxFilters = {
+      slowed: 'asetrate=44100*0.85,aresample=44100,aecho=0.8:0.88:60:0.4',
+      nightcore: 'asetrate=44100*1.25,aresample=44100',
+      bass: 'bass=g=8:f=110:w=0.6'
+    };
+    const activeFilter = fxFilters[moodFx];
+
+    // When downloading as a file (?download=1), embed full ID3 metadata + Album Cover Artwork via temp files
+    const canEmbedTags = download === '1' && ffmpegStatic && ['mp3', 'm4a', 'flac', 'wav'].includes(targetFormat);
+    if (canEmbedTags) {
+      const uid = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const inPath = path.join(os.tmpdir(), `wt_in_${uid}`);
+      const covPath = path.join(os.tmpdir(), `wt_cov_${uid}.jpg`);
+      const outPath = path.join(os.tmpdir(), `wt_out_${uid}.${targetFormat}`);
+      tempFiles.push(inPath, covPath, outPath);
+
+      // 1. Download raw audio stream and optional cover art in parallel
+      const rawStream = ytdl.download(info, { filter: f => f.itag === audioFormat.itag });
+      const audioWrite = pipeline(rawStream, fs.createWriteStream(inPath));
+      const coverWrite = cover
+        ? getBuffer(cover).then(buf => { fs.writeFileSync(covPath, buf); return true; }).catch(() => false)
+        : Promise.resolve(false);
+
+      const [, hasCover] = await Promise.all([audioWrite, coverWrite]);
+
+      // 2. Build FFmpeg args with ID3v2 / MP4 metadata & attached cover art
+      const ffArgs = ['-y', '-i', inPath];
+      const supportsArt = hasCover && (targetFormat === 'mp3' || targetFormat === 'm4a' || targetFormat === 'flac');
+      if (supportsArt) {
+        ffArgs.push('-i', covPath, '-map', '0:a', '-map', '1:0', '-c:v', 'mjpeg', '-disposition:v:0', 'attached_pic');
+        if (targetFormat === 'mp3') {
+          ffArgs.push('-id3v2_version', '3', '-metadata:s:v', 'title=Album cover', '-metadata:s:v', 'comment=Cover (front)');
+        }
+      } else {
+        ffArgs.push('-map', '0:a');
+      }
+
+      if (activeFilter) ffArgs.push('-af', activeFilter);
+
+      if (targetFormat === 'mp3') {
+        ffArgs.push('-c:a', 'libmp3lame', '-b:a', bitrate === '128k' ? '128k' : '320k');
+      } else if (targetFormat === 'm4a') {
+        ffArgs.push('-c:a', 'aac', '-b:a', '256k');
+      } else if (targetFormat === 'flac') {
+        ffArgs.push('-c:a', 'flac');
+      } else if (targetFormat === 'wav') {
+        ffArgs.push('-c:a', 'pcm_s16le');
+      }
+
+      if (trackTitle) ffArgs.push('-metadata', `title=${trackTitle}`);
+      if (artist) ffArgs.push('-metadata', `artist=${artist}`);
+      if (album) ffArgs.push('-metadata', `album=${album}`);
+      if (year) ffArgs.push('-metadata', `date=${year}`);
+
+      ffArgs.push(outPath);
+
+      await new Promise((resolve, reject) => {
+        const ff = spawn(ffmpegStatic, ffArgs);
+        let errOut = '';
+        ff.stderr.on('data', d => { errOut += d.toString().slice(-400); });
+        ff.on('error', reject);
+        ff.on('close', code => code === 0 ? resolve() : reject(new Error(`FFmpeg exited ${code}: ${errOut}`)));
+      });
+
+      const stat = fs.statSync(outPath);
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Content-Length', stat.size);
+      res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(filename)}"`);
+
+      const outStream = fs.createReadStream(outPath);
+      outStream.on('close', cleanupTemp);
+      outStream.on('error', cleanupTemp);
+      req.on('close', () => { outStream.destroy(); cleanupTemp(); });
+      return outStream.pipe(res);
+    }
+
+    // Inline preview streaming (instant playback in <audio> player)
+    res.setHeader('Content-Type', contentType);
     if (download === '1') {
       res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(filename)}"`);
     }
@@ -234,14 +322,6 @@ app.get(['/api/stream/music', '/api/stream/spotify'], async (req, res) => {
     const rawStream = ytdl.download(info, {
       filter: f => f.itag === audioFormat.itag
     });
-
-    // Check if transcoding or Mood FX is requested (MP3 custom bitrate, WAV, FLAC, or slowed/nightcore/bass)
-    const fxFilters = {
-      slowed: 'asetrate=44100*0.85,aresample=44100,aecho=0.8:0.88:60:0.4',
-      nightcore: 'asetrate=44100*1.25,aresample=44100',
-      bass: 'bass=g=8:f=110:w=0.6'
-    };
-    const activeFilter = fxFilters[moodFx];
 
     if (ffmpegStatic && (activeFilter || targetFormat === 'mp3' || targetFormat === 'wav' || targetFormat === 'flac')) {
       const ffmpegArgs = ['-i', 'pipe:0'];
@@ -298,6 +378,7 @@ app.get(['/api/stream/music', '/api/stream/spotify'], async (req, res) => {
       rawStream.pipe(res);
     }
   } catch (err) {
+    cleanupTemp();
     console.error('[Music Stream Route Error]:', err.message);
     if (!res.headersSent) {
       if (err.message && (err.message.includes('not a bot') || err.message.includes('BOT_CHECK'))) {
