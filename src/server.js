@@ -32,7 +32,7 @@ app.use(express.static(path.join(__dirname, '../public')));
  */
 app.get('/api/info', (req, res) => {
   res.json({
-    name: 'Whats-Tok Universal Downloader',
+    name: 'Universal Media Downloader',
     version: '2.1.0',
     platforms: ['tiktok', 'instagram', 'youtube', 'spotify', 'applemusic', 'twitter', 'pinterest', 'facebook']
   });
@@ -396,7 +396,7 @@ app.get(['/api/stream/music', '/api/stream/spotify'], async (req, res) => {
  * Bundle multiple extracted carousel/slide items into a single 1-click ZIP download
  */
 app.post('/api/zip', async (req, res) => {
-  const { items, title = 'whats-tok-album' } = req.body || {};
+  const { items, title = 'universal-album' } = req.body || {};
   if (!Array.isArray(items) || items.length === 0) {
     return res.status(400).json({ success: false, error: 'Daftar media kosong.' });
   }
@@ -425,7 +425,7 @@ app.post('/api/zip', async (req, res) => {
     }
 
     const zipBuffer = zip.toBuffer();
-    const safeName = String(title).replace(/[^\w\s-]/gi, '').trim().slice(0, 40) || 'whats-tok-album';
+    const safeName = String(title).replace(/[^\w\s-]/gi, '').trim().slice(0, 40) || 'universal-album';
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(safeName)}.zip"`);
     res.setHeader('Content-Length', zipBuffer.length);
