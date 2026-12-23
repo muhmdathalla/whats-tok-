@@ -404,6 +404,17 @@
               <label class="text-[10px] text-zinc-400 uppercase">Bottom Text</label>
               <input id="edBottomText" type="text" placeholder="e.g. KOK TANYA SAYA" class="w-full bg-zinc-950 border border-subtle rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-zinc-500" />
             </div>
+            <div class="space-y-1">
+              <label class="text-[10px] text-zinc-400 uppercase">Quick Doksli Presets</label>
+              <div class="flex flex-wrap gap-1">
+                <button type="button" data-ptop="" data-pbot="SUCIPTO" class="doksli-preset px-2 py-1 rounded bg-zinc-950 hover:bg-zinc-800 border border-subtle text-[10px] text-zinc-300">Sucipto</button>
+                <button type="button" data-ptop="YO NDAK TAU" data-pbot="KOK TANYA SAYA" class="doksli-preset px-2 py-1 rounded bg-zinc-950 hover:bg-zinc-800 border border-subtle text-[10px] text-zinc-300">Yo Ndak Tau</button>
+                <button type="button" data-ptop="" data-pbot="INFO DOKSLI" class="doksli-preset px-2 py-1 rounded bg-zinc-950 hover:bg-zinc-800 border border-subtle text-[10px] text-zinc-300">Info Doksli</button>
+                <button type="button" data-ptop="" data-pbot="ANOMALI" class="doksli-preset px-2 py-1 rounded bg-zinc-950 hover:bg-zinc-800 border border-subtle text-[10px] text-zinc-300">Anomali</button>
+                <button type="button" data-ptop="" data-pbot="NGERI BANGET" class="doksli-preset px-2 py-1 rounded bg-zinc-950 hover:bg-zinc-800 border border-subtle text-[10px] text-zinc-300">Ngeri Banget</button>
+                <button type="button" data-ptop="" data-pbot="" class="doksli-preset px-2 py-1 rounded bg-zinc-950 hover:bg-zinc-800 border border-subtle text-[10px] text-zinc-500">Clear</button>
+              </div>
+            </div>
             <div class="grid grid-cols-2 gap-2">
               <div class="space-y-1">
                 <label class="text-[10px] text-zinc-400 uppercase">Text Size (<span id="edSizeVal">46</span>px)</label>
@@ -453,6 +464,7 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div id="doksliFilterChips" class="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
             <button type="button" data-dcat="all" class="doksli-cat px-2.5 py-1 rounded border border-white bg-white text-black font-semibold">All</button>
+            <button type="button" data-dcat="indo" class="doksli-cat px-2.5 py-1 rounded border border-subtle bg-zinc-900 text-zinc-400 hover:text-white">Meme Indo / FB</button>
             <button type="button" data-dcat="jokowi" class="doksli-cat px-2.5 py-1 rounded border border-subtle bg-zinc-900 text-zinc-400 hover:text-white">Jokowi</button>
             <button type="button" data-dcat="prabowo" class="doksli-cat px-2.5 py-1 rounded border border-subtle bg-zinc-900 text-zinc-400 hover:text-white">Prabowo</button>
             <button type="button" data-dcat="meme" class="doksli-cat px-2.5 py-1 rounded border border-subtle bg-zinc-900 text-zinc-400 hover:text-white">Meme Templates</button>
@@ -1361,6 +1373,14 @@
     ['edTopText', 'edBottomText', 'edTextSize', 'edTextColor', 'edShape', 'edBorder', 'edFilter'].forEach(id => {
       document.getElementById(id)?.addEventListener('input', () => {
         if (id === 'edTextSize') document.getElementById('edSizeVal').textContent = document.getElementById(id).value;
+        drawStickerCanvas();
+      });
+    });
+
+    document.querySelectorAll('.doksli-preset').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.getElementById('edTopText').value = btn.dataset.ptop || '';
+        document.getElementById('edBottomText').value = btn.dataset.pbot || '';
         drawStickerCanvas();
       });
     });

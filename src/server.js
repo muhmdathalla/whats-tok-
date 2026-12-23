@@ -399,16 +399,32 @@ app.get('/api/doksli', async (req, res) => {
 
   try {
     if (Date.now() - cachedMemeTemplates.ts > 30 * 60 * 1000 || cachedMemeTemplates.items.length === 0) {
-      const resp = await axios.get('https://api.imgflip.com/get_memes', { timeout: 8000 });
-      const memes = resp.data?.data?.memes || [];
+      const [imgflipRes, candaanRes] = await Promise.allSettled([
+        axios.get('https://api.imgflip.com/get_memes', { timeout: 8000 }),
+        axios.get('https://candaan-api.vercel.app/api/image', { timeout: 8000 })
+      ]);
+
+      const indoMemes = candaanRes.status === 'fulfilled'
+        ? (candaanRes.value.data?.data || []).slice(0, 30).map((m, idx) => ({
+            id: `indo-${idx + 1}`,
+            title: `Meme Indo #${idx + 1}`,
+            category: 'indo',
+            url: m.url
+          })).filter(m => m.url)
+        : [];
+
+      const globalMemes = imgflipRes.status === 'fulfilled'
+        ? (imgflipRes.value.data?.data?.memes || []).slice(0, 20).map(m => ({
+            id: `meme-${m.id}`,
+            title: m.name,
+            category: 'meme',
+            url: m.url
+          }))
+        : [];
+
       cachedMemeTemplates = {
         ts: Date.now(),
-        items: memes.slice(0, 24).map(m => ({
-          id: `meme-${m.id}`,
-          title: m.name,
-          category: 'meme',
-          url: m.url
-        }))
+        items: [...indoMemes, ...globalMemes]
       };
     }
   } catch (err) {
