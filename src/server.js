@@ -350,6 +350,7 @@ app.get('/api/proxy', async (req, res) => {
     });
 
     res.status(response.status);
+    res.setHeader('Access-Control-Allow-Origin', '*');
     if (inline !== '1') {
       const fname = filename || 'downloaded_media';
       res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(fname)}"`);
@@ -371,6 +372,113 @@ app.get('/api/proxy', async (req, res) => {
     if (!res.headersSent) {
       res.redirect(url);
     }
+  }
+});
+
+/**
+ * GET /api/doksli
+ * Curated Doksli sticker presets (Jokowi, Prabowo) + live meme templates
+ */
+let cachedMemeTemplates = { ts: 0, items: [] };
+
+app.get('/api/doksli', async (req, res) => {
+  const presets = [
+    {
+      id: 'jokowi-portrait',
+      title: 'Jokowi Official',
+      category: 'jokowi',
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/be/Joko_Widodo_2019_official_portrait.jpg/960px-Joko_Widodo_2019_official_portrait.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail'
+    },
+    {
+      id: 'prabowo-portrait',
+      title: 'Prabowo Official',
+      category: 'prabowo',
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/55/Prabowo_Subianto_2024_official_portrait.jpg/960px-Prabowo_Subianto_2024_official_portrait.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail'
+    }
+  ];
+
+  try {
+    if (Date.now() - cachedMemeTemplates.ts > 30 * 60 * 1000 || cachedMemeTemplates.items.length === 0) {
+      const resp = await axios.get('https://api.imgflip.com/get_memes', { timeout: 8000 });
+      const memes = resp.data?.data?.memes || [];
+      cachedMemeTemplates = {
+        ts: Date.now(),
+        items: memes.slice(0, 24).map(m => ({
+          id: `meme-${m.id}`,
+          title: m.name,
+          category: 'meme',
+          url: m.url
+        }))
+      };
+    }
+  } catch (err) {
+    console.warn('[Doksli] Gagal memuat meme templates:', err.message);
+  }
+
+  res.json({
+    success: true,
+    stickers: [...presets, ...cachedMemeTemplates.items]
+  });
+});
+
+/**
+ * POST /api/doksli/import
+ * Import sticker/photo from a public Facebook URL or direct image URL
+ */
+app.post('/api/doksli/import', async (req, res) => {
+  const { url, title } = req.body || {};
+  const target = String(url || '').trim();
+  if (!/^https?:\/\//i.test(target)) {
+    return res.status(400).json({ success: false, error: 'Masukkan URL gambar atau link Facebook yang valid.' });
+  }
+
+  try {
+    // Direct image URL
+    if (/\.(png|jpe?g|webp|gif)(\?.*)?$/i.test(target)) {
+      return res.json({
+        success: true,
+        sticker: {
+          id: `custom-${Date.now()}`,
+          title: title || 'Custom Doksli Sticker',
+          category: 'custom',
+          url: target
+        }
+      });
+    }
+
+    // Facebook or web page -> extract og:image
+    const resp = await axios.get(target, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+        'Accept': 'text/html,application/xhtml+xml'
+      },
+      timeout: 12000,
+      maxRedirects: 5
+    });
+
+    const html = typeof resp.data === 'string' ? resp.data : '';
+    const ogMatch = html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i)
+      || html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i);
+    const imgUrl = ogMatch?.[1]?.replace(/&amp;/g, '&');
+
+    if (!imgUrl) {
+      return res.status(422).json({
+        success: false,
+        error: 'Tidak menemukan gambar publik dari link tersebut. Jika postingan Facebook di-private, upload fotonya langsung lewat tombol Upload.'
+      });
+    }
+
+    res.json({
+      success: true,
+      sticker: {
+        id: `fb-${Date.now()}`,
+        title: title || 'Imported FB Sticker',
+        category: 'custom',
+        url: imgUrl
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: `Gagal mengimpor gambar: ${err.message}` });
   }
 });
 

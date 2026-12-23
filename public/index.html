@@ -112,12 +112,15 @@
           </div>
           <span class="font-semibold text-sm tracking-tight text-white">Whats-Tok</span>
         </a>
-        <span class="text-zinc-600 text-xs hidden sm:inline">/</span>
-        <span class="text-zinc-400 text-xs font-mono hidden sm:inline">v2.1</span>
+        <!-- Top Navigation Tabs -->
+        <nav class="flex items-center gap-1 ml-1 sm:ml-3 p-0.5 rounded-lg bg-zinc-900 border border-subtle font-mono text-[11px]">
+          <button type="button" data-nav="extractor" class="nav-tab px-2.5 py-1 rounded-md bg-white text-black font-semibold transition-all cursor-pointer">Extractor</button>
+          <button type="button" data-nav="doksli" class="nav-tab px-2.5 py-1 rounded-md text-zinc-400 hover:text-white transition-all cursor-pointer">Doksli</button>
+        </nav>
       </div>
 
-      <div class="flex items-center gap-3">
-        <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-subtle bg-zinc-900 text-[11px] font-mono text-zinc-400">
+      <div class="flex items-center gap-2 sm:gap-3">
+        <div class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-subtle bg-zinc-900 text-[11px] font-mono text-zinc-400">
           <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
           <span>Engine Online</span>
         </div>
@@ -137,6 +140,7 @@
 
   <!-- Main Content -->
   <main class="flex-1 max-w-2xl mx-auto px-4 sm:px-6 py-10 md:py-16 w-full space-y-8">
+    <div id="extractorView" class="space-y-8">
 
     <!-- Hero / Headline -->
     <div class="space-y-3">
@@ -318,6 +322,147 @@
           <p class="text-zinc-400 text-[11px] leading-relaxed">
             Standalone web application with CORS-safe stream proxy endpoints (<code class="font-mono text-zinc-300">/api/download</code>).
           </p>
+        </div>
+      </div>
+    </section>
+    </div>
+
+    <!-- DOKSLI TAB: Meme Stickers + Facebook Importer + Canvas Sticker Editor -->
+    <section id="doksliView" class="hidden space-y-6 animate-in">
+      <div class="space-y-2">
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 rounded bg-white text-black font-mono text-[10px] font-bold uppercase tracking-wider">Doksli Studio</span>
+          <span class="text-[11px] font-mono text-zinc-400">512×512 WA Sticker Ready</span>
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-semibold tracking-tight text-white">Doksli Meme Stickers</h1>
+        <p class="text-zinc-400 text-xs sm:text-sm leading-relaxed">
+          Browse &amp; download Doksli meme stickers, import images from public Facebook links or your device, and customize them directly in the Sticker Editor.
+        </p>
+      </div>
+
+      <!-- Import from Facebook / Image URL or Local Upload -->
+      <div class="rounded-xl border border-subtle bg-zinc-900 p-3 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-mono uppercase tracking-widest text-zinc-400">Import from Facebook Link / Image URL or Upload</span>
+        </div>
+        <form id="doksliImportForm" class="flex flex-col sm:flex-row gap-2">
+          <input
+            id="doksliImportInput"
+            type="text"
+            placeholder="Paste public Facebook photo/post URL or direct image URL..."
+            class="flex-1 bg-zinc-950 border border-subtle rounded-lg px-3 py-2.5 text-sm text-zinc-100 placeholder-zinc-500 font-mono focus:outline-none focus:border-zinc-500"
+          />
+          <div class="flex gap-2">
+            <button id="doksliImportBtn" type="submit" class="px-4 py-2.5 bg-white hover:bg-zinc-200 text-black font-semibold rounded-lg text-xs font-mono shrink-0">
+              Import URL
+            </button>
+            <label class="px-3.5 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-lg text-xs font-mono border border-subtle cursor-pointer flex items-center gap-1.5 shrink-0">
+              <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+              <span>Upload</span>
+              <input id="doksliFileInput" type="file" accept="image/*" class="hidden" />
+            </label>
+          </div>
+        </form>
+        <p id="doksliImportStatus" class="hidden text-[11px] font-mono text-zinc-400"></p>
+      </div>
+
+      <!-- Sticker Canvas Editor -->
+      <div id="stickerEditorCard" class="rounded-xl border border-subtle bg-zinc-900 p-4 sm:p-5 space-y-4">
+        <div class="flex items-center justify-between border-b border-subtle pb-3">
+          <div class="flex items-center gap-2">
+            <i data-lucide="wand-2" class="w-4 h-4 text-white"></i>
+            <h2 class="text-xs font-mono font-semibold uppercase tracking-wider text-white">Sticker Editor</h2>
+          </div>
+          <span id="editorSourceLabel" class="text-[11px] font-mono text-zinc-400 truncate max-w-[180px]">Select a sticker below</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-5 items-start">
+          <!-- Canvas Preview -->
+          <div class="flex flex-col items-center space-y-3">
+            <div class="w-full max-w-[260px] aspect-square rounded-xl border border-subtle bg-[repeating-conic-gradient(#18181b_0%_25%,#121215_0%_50%)] bg-[length:16px_16px] flex items-center justify-center overflow-hidden p-2">
+              <canvas id="stickerCanvas" width="512" height="512" class="w-full h-full object-contain"></canvas>
+            </div>
+            <div class="flex w-full max-w-[260px] gap-2">
+              <button id="dlStickerWebp" type="button" class="flex-1 py-2.5 px-3 bg-white hover:bg-zinc-200 text-black font-semibold rounded-lg text-[11px] font-mono flex items-center justify-center gap-1.5 transition-colors">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                <span>.WEBP (WA)</span>
+              </button>
+              <button id="dlStickerPng" type="button" class="flex-1 py-2.5 px-3 bg-zinc-800 hover:bg-zinc-700 text-zinc-100 font-semibold rounded-lg text-[11px] font-mono border border-subtle flex items-center justify-center gap-1.5 transition-colors">
+                <i data-lucide="image" class="w-3.5 h-3.5"></i>
+                <span>.PNG</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Editor Controls -->
+          <div class="space-y-3 font-mono text-xs">
+            <div class="space-y-1">
+              <label class="text-[10px] text-zinc-400 uppercase">Top Text</label>
+              <input id="edTopText" type="text" placeholder="e.g. YO NDAK TAU" class="w-full bg-zinc-950 border border-subtle rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-zinc-500" />
+            </div>
+            <div class="space-y-1">
+              <label class="text-[10px] text-zinc-400 uppercase">Bottom Text</label>
+              <input id="edBottomText" type="text" placeholder="e.g. KOK TANYA SAYA" class="w-full bg-zinc-950 border border-subtle rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-zinc-500" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div class="space-y-1">
+                <label class="text-[10px] text-zinc-400 uppercase">Text Size (<span id="edSizeVal">46</span>px)</label>
+                <input id="edTextSize" type="range" min="22" max="80" value="46" class="w-full accent-white" />
+              </div>
+              <div class="space-y-1">
+                <label class="text-[10px] text-zinc-400 uppercase">Text Color</label>
+                <select id="edTextColor" class="w-full bg-zinc-950 border border-subtle rounded-lg px-2.5 py-2 text-xs text-white">
+                  <option value="#ffffff">White</option>
+                  <option value="#facc15">Yellow</option>
+                  <option value="#ef4444">Red</option>
+                </select>
+              </div>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <div class="space-y-1">
+                <label class="text-[10px] text-zinc-400 uppercase">Shape</label>
+                <select id="edShape" class="w-full bg-zinc-950 border border-subtle rounded-lg px-2 py-2 text-[11px] text-white">
+                  <option value="square">Square</option>
+                  <option value="rounded">Rounded</option>
+                  <option value="circle">Circle</option>
+                </select>
+              </div>
+              <div class="space-y-1">
+                <label class="text-[10px] text-zinc-400 uppercase">Border</label>
+                <select id="edBorder" class="w-full bg-zinc-950 border border-subtle rounded-lg px-2 py-2 text-[11px] text-white">
+                  <option value="none">None</option>
+                  <option value="white">White</option>
+                  <option value="black">Black</option>
+                </select>
+              </div>
+              <div class="space-y-1">
+                <label class="text-[10px] text-zinc-400 uppercase">Filter</label>
+                <select id="edFilter" class="w-full bg-zinc-950 border border-subtle rounded-lg px-2 py-2 text-[11px] text-white">
+                  <option value="none">Normal</option>
+                  <option value="deepfry">Deepfry</option>
+                  <option value="bw">B&amp;W</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Doksli Gallery -->
+      <div class="space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div id="doksliFilterChips" class="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+            <button type="button" data-dcat="all" class="doksli-cat px-2.5 py-1 rounded border border-white bg-white text-black font-semibold">All</button>
+            <button type="button" data-dcat="jokowi" class="doksli-cat px-2.5 py-1 rounded border border-subtle bg-zinc-900 text-zinc-400 hover:text-white">Jokowi</button>
+            <button type="button" data-dcat="prabowo" class="doksli-cat px-2.5 py-1 rounded border border-subtle bg-zinc-900 text-zinc-400 hover:text-white">Prabowo</button>
+            <button type="button" data-dcat="meme" class="doksli-cat px-2.5 py-1 rounded border border-subtle bg-zinc-900 text-zinc-400 hover:text-white">Meme Templates</button>
+            <button type="button" data-dcat="custom" class="doksli-cat px-2.5 py-1 rounded border border-subtle bg-zinc-900 text-zinc-400 hover:text-white">Imported</button>
+          </div>
+          <input id="doksliSearch" type="text" placeholder="Search stickers..." class="bg-zinc-950 border border-subtle rounded-lg px-3 py-1.5 text-xs font-mono text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-zinc-500 sm:w-44" />
+        </div>
+
+        <div id="doksliGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+          <!-- Populated dynamically -->
         </div>
       </div>
     </section>
@@ -992,6 +1137,294 @@
 
       lucide.createIcons();
     }
+
+    // =========================================================
+    // TOP NAVIGATION TABS & DOKSLI STICKER STUDIO
+    // =========================================================
+    const extractorView = document.getElementById('extractorView');
+    const doksliView = document.getElementById('doksliView');
+    const navTabs = document.querySelectorAll('.nav-tab');
+    let doksliLoaded = false;
+    let doksliStickers = [];
+    let doksliCat = 'all';
+
+    navTabs.forEach(tab => {
+      tab.addEventListener('click', () => {
+        const target = tab.dataset.nav;
+        navTabs.forEach(t => {
+          const active = t.dataset.nav === target;
+          t.classList.toggle('bg-white', active);
+          t.classList.toggle('text-black', active);
+          t.classList.toggle('font-semibold', active);
+          t.classList.toggle('text-zinc-400', !active);
+        });
+        extractorView.classList.toggle('hidden', target !== 'extractor');
+        doksliView.classList.toggle('hidden', target !== 'doksli');
+        if (target === 'doksli' && !doksliLoaded) {
+          loadDoksliStickers();
+        }
+        lucide.createIcons();
+      });
+    });
+
+    const doksliGrid = document.getElementById('doksliGrid');
+    const doksliSearch = document.getElementById('doksliSearch');
+    const stickerCanvas = document.getElementById('stickerCanvas');
+    const stickerCtx = stickerCanvas.getContext('2d');
+    const editorSourceLabel = document.getElementById('editorSourceLabel');
+    let activeEditorImg = null;
+
+    async function loadDoksliStickers() {
+      doksliLoaded = true;
+      doksliGrid.innerHTML = '<div class="col-span-full py-8 text-center text-xs font-mono text-zinc-500">Loading Doksli stickers...</div>';
+      try {
+        const resp = await fetch('/api/doksli');
+        const data = await resp.json();
+        if (data.success && Array.isArray(data.stickers)) {
+          doksliStickers = data.stickers;
+          renderDoksliGrid();
+          if (doksliStickers.length > 0 && !activeEditorImg) {
+            loadImageToEditor(doksliStickers[0].url, doksliStickers[0].title, false);
+          }
+        }
+      } catch {
+        doksliGrid.innerHTML = '<div class="col-span-full py-8 text-center text-xs font-mono text-red-400">Failed to load Doksli stickers.</div>';
+      }
+    }
+
+    function renderDoksliGrid() {
+      const q = (doksliSearch.value || '').trim().toLowerCase();
+      const filtered = doksliStickers.filter(s => {
+        const catOk = doksliCat === 'all' || s.category === doksliCat;
+        const qOk = !q || s.title.toLowerCase().includes(q) || s.category.toLowerCase().includes(q);
+        return catOk && qOk;
+      });
+
+      if (!filtered.length) {
+        doksliGrid.innerHTML = '<div class="col-span-full py-8 text-center text-xs font-mono text-zinc-500">No stickers match this filter.</div>';
+        return;
+      }
+
+      doksliGrid.innerHTML = filtered.map(s => {
+        const src = toInlinePreviewUrl(s.url);
+        const dlHref = s.url.startsWith('data:')
+          ? s.url
+          : `/api/proxy?url=${encodeURIComponent(s.url)}&filename=${encodeURIComponent(s.title.replace(/[^\w\s-]/gi, '').slice(0, 24) || 'doksli')}.jpg`;
+        return `
+          <div class="rounded-xl border border-subtle bg-zinc-900 overflow-hidden flex flex-col">
+            <div class="aspect-square bg-zinc-950 overflow-hidden relative">
+              <img src="${src}" loading="lazy" alt="${s.title}" class="w-full h-full object-cover" />
+              <span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/80 text-[9px] font-mono text-zinc-300 uppercase border border-subtle">${s.category}</span>
+            </div>
+            <div class="p-2.5 space-y-2">
+              <p class="text-[11px] font-mono text-zinc-200 truncate">${s.title}</p>
+              <div class="flex gap-1.5">
+                <button type="button" data-edit-url="${s.url}" data-edit-title="${s.title}" class="edit-sticker-btn flex-1 py-1.5 px-2 bg-white hover:bg-zinc-200 text-black font-semibold rounded text-[10px] font-mono transition-colors">
+                  Edit
+                </button>
+                <a href="${dlHref}" download="${s.title}.jpg" class="py-1.5 px-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded text-[10px] font-mono border border-subtle flex items-center justify-center">
+                  Save
+                </a>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      doksliGrid.querySelectorAll('.edit-sticker-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          loadImageToEditor(btn.dataset.editUrl, btn.dataset.editTitle, true);
+        });
+      });
+    }
+
+    document.querySelectorAll('.doksli-cat').forEach(btn => {
+      btn.addEventListener('click', () => {
+        doksliCat = btn.dataset.dcat;
+        document.querySelectorAll('.doksli-cat').forEach(b => {
+          const active = b.dataset.dcat === doksliCat;
+          b.classList.toggle('border-white', active);
+          b.classList.toggle('bg-white', active);
+          b.classList.toggle('text-black', active);
+          b.classList.toggle('font-semibold', active);
+          b.classList.toggle('border-subtle', !active);
+          b.classList.toggle('bg-zinc-900', !active);
+          b.classList.toggle('text-zinc-400', !active);
+        });
+        renderDoksliGrid();
+      });
+    });
+
+    doksliSearch.addEventListener('input', renderDoksliGrid);
+
+    function loadImageToEditor(url, title = 'Sticker', scroll = true) {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        activeEditorImg = img;
+        editorSourceLabel.textContent = title;
+        drawStickerCanvas();
+        if (scroll) {
+          document.getElementById('stickerEditorCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      };
+      img.src = toInlinePreviewUrl(url);
+    }
+
+    function drawWrappedMemeText(ctx, text, x, y, maxWidth, fontSize, isBottom) {
+      if (!text) return;
+      const upper = text.toUpperCase();
+      ctx.font = `900 ${fontSize}px Impact, "Arial Black", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = isBottom ? 'bottom' : 'top';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = Math.max(4, Math.round(fontSize * 0.16));
+      ctx.strokeStyle = '#000000';
+      ctx.fillStyle = document.getElementById('edTextColor').value || '#ffffff';
+
+      const words = upper.split(/\s+/);
+      const lines = [];
+      let line = '';
+      for (const w of words) {
+        const test = line ? `${line} ${w}` : w;
+        if (ctx.measureText(test).width > maxWidth && line) {
+          lines.push(line);
+          line = w;
+        } else {
+          line = test;
+        }
+      }
+      if (line) lines.push(line);
+
+      const lineHeight = fontSize * 1.1;
+      lines.forEach((l, idx) => {
+        const drawY = isBottom ? y - (lines.length - 1 - idx) * lineHeight : y + idx * lineHeight;
+        ctx.strokeText(l, x, drawY);
+        ctx.fillText(l, x, drawY);
+      });
+    }
+
+    function drawStickerCanvas() {
+      const size = 512;
+      stickerCtx.clearRect(0, 0, size, size);
+      if (!activeEditorImg) return;
+
+      const shape = document.getElementById('edShape').value;
+      const border = document.getElementById('edBorder').value;
+      const filter = document.getElementById('edFilter').value;
+      const pad = border === 'none' ? 0 : 14;
+      const inner = size - pad * 2;
+
+      stickerCtx.save();
+      stickerCtx.beginPath();
+      if (shape === 'circle') {
+        stickerCtx.arc(size / 2, size / 2, inner / 2, 0, Math.PI * 2);
+      } else if (shape === 'rounded') {
+        const r = 56;
+        stickerCtx.roundRect(pad, pad, inner, inner, r);
+      } else {
+        stickerCtx.rect(pad, pad, inner, inner);
+      }
+      stickerCtx.clip();
+
+      if (filter === 'deepfry') stickerCtx.filter = 'contrast(185%) saturate(240%) brightness(108%)';
+      else if (filter === 'bw') stickerCtx.filter = 'grayscale(100%) contrast(130%)';
+      else stickerCtx.filter = 'none';
+
+      // Cover crop centered
+      const iw = activeEditorImg.naturalWidth || activeEditorImg.width;
+      const ih = activeEditorImg.naturalHeight || activeEditorImg.height;
+      const scale = Math.max(inner / iw, inner / ih);
+      const dw = iw * scale;
+      const dh = ih * scale;
+      stickerCtx.drawImage(activeEditorImg, pad + (inner - dw) / 2, pad + (inner - dh) / 2, dw, dh);
+      stickerCtx.filter = 'none';
+
+      const fontSize = Number(document.getElementById('edTextSize').value || 46);
+      drawWrappedMemeText(stickerCtx, document.getElementById('edTopText').value, size / 2, pad + 18, inner - 32, fontSize, false);
+      drawWrappedMemeText(stickerCtx, document.getElementById('edBottomText').value, size / 2, size - pad - 18, inner - 32, fontSize, true);
+      stickerCtx.restore();
+
+      if (border !== 'none') {
+        stickerCtx.save();
+        stickerCtx.strokeStyle = border === 'white' ? '#ffffff' : '#000000';
+        stickerCtx.lineWidth = 12;
+        stickerCtx.beginPath();
+        if (shape === 'circle') stickerCtx.arc(size / 2, size / 2, inner / 2, 0, Math.PI * 2);
+        else if (shape === 'rounded') stickerCtx.roundRect(pad, pad, inner, inner, 56);
+        else stickerCtx.rect(pad, pad, inner, inner);
+        stickerCtx.stroke();
+        stickerCtx.restore();
+      }
+    }
+
+    ['edTopText', 'edBottomText', 'edTextSize', 'edTextColor', 'edShape', 'edBorder', 'edFilter'].forEach(id => {
+      document.getElementById(id)?.addEventListener('input', () => {
+        if (id === 'edTextSize') document.getElementById('edSizeVal').textContent = document.getElementById(id).value;
+        drawStickerCanvas();
+      });
+    });
+
+    function downloadCanvasAs(mime, ext) {
+      if (!activeEditorImg) return;
+      const link = document.createElement('a');
+      link.download = `doksli-sticker-${Date.now()}.${ext}`;
+      link.href = stickerCanvas.toDataURL(mime, 0.95);
+      link.click();
+    }
+
+    document.getElementById('dlStickerWebp')?.addEventListener('click', () => downloadCanvasAs('image/webp', 'webp'));
+    document.getElementById('dlStickerPng')?.addEventListener('click', () => downloadCanvasAs('image/png', 'png'));
+
+    // Import Facebook URL or upload local image
+    document.getElementById('doksliImportForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const input = document.getElementById('doksliImportInput');
+      const status = document.getElementById('doksliImportStatus');
+      const btn = document.getElementById('doksliImportBtn');
+      const url = input.value.trim();
+      if (!url) return;
+
+      btn.disabled = true;
+      status.classList.remove('hidden', 'text-red-400');
+      status.classList.add('text-zinc-400');
+      status.textContent = 'Importing image...';
+
+      try {
+        const resp = await fetch('/api/doksli/import', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url })
+        });
+        const data = await resp.json();
+        if (!data.success) throw new Error(data.error || 'Import failed');
+        doksliStickers.unshift(data.sticker);
+        renderDoksliGrid();
+        loadImageToEditor(data.sticker.url, data.sticker.title, true);
+        input.value = '';
+        status.textContent = 'Imported and loaded into Sticker Editor!';
+      } catch (err) {
+        status.classList.remove('text-zinc-400');
+        status.classList.add('text-red-400');
+        status.textContent = err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('doksliFileInput')?.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = reader.result;
+        const item = { id: `upload-${Date.now()}`, title: file.name.replace(/\.[^.]+$/, ''), category: 'custom', url: dataUrl };
+        doksliStickers.unshift(item);
+        renderDoksliGrid();
+        loadImageToEditor(dataUrl, item.title, true);
+      };
+      reader.readAsDataURL(file);
+    });
   </script>
 </body>
 </html>
