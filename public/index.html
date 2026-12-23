@@ -57,9 +57,25 @@
       color: #f4f4f5;
     }
 
-    /* Prevent auto-zoom on mobile inputs */
-    input, select, textarea {
-      font-size: 16px !important;
+    /* Prevent auto-zoom on mobile inputs without bloating desktop font size */
+    @media (max-width: 640px) {
+      input, select, textarea {
+        font-size: 16px !important;
+      }
+    }
+
+    @keyframes fadeSlideIn {
+      from {
+        opacity: 0;
+        transform: translateY(6px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    .animate-in {
+      animation: fadeSlideIn 0.18s ease-out forwards;
     }
 
     /* Subtle hairline border utility */
@@ -97,7 +113,7 @@
           <span class="font-semibold text-sm tracking-tight text-white">Whats-Tok</span>
         </a>
         <span class="text-zinc-600 text-xs hidden sm:inline">/</span>
-        <span class="text-zinc-400 text-xs font-mono hidden sm:inline">v2.0</span>
+        <span class="text-zinc-400 text-xs font-mono hidden sm:inline">v2.1</span>
       </div>
 
       <div class="flex items-center gap-3">
@@ -132,22 +148,33 @@
       </p>
 
       <!-- Platform Matrix Tags (Click to spawn dedicated input box) -->
-      <div id="platformTags" class="flex flex-wrap items-center gap-1.5 pt-2 font-mono text-[11px] text-zinc-400">
-        <button type="button" data-platform="spotify" class="platform-tag px-2.5 py-1 rounded bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-subtle transition-colors cursor-pointer">+ Spotify</button>
-        <button type="button" data-platform="applemusic" class="platform-tag px-2.5 py-1 rounded bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-subtle transition-colors cursor-pointer">+ Apple Music</button>
-        <button type="button" data-platform="ytmusic" class="platform-tag px-2.5 py-1 rounded bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-subtle transition-colors cursor-pointer">+ YouTube Music</button>
-        <button type="button" data-platform="tiktok" class="platform-tag px-2.5 py-1 rounded bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-subtle transition-colors cursor-pointer">+ TikTok</button>
-        <button type="button" data-platform="instagram" class="platform-tag px-2.5 py-1 rounded bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-subtle transition-colors cursor-pointer">+ Instagram</button>
-        <button type="button" data-platform="igprofile" class="platform-tag px-2.5 py-1 rounded bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-white/25 text-zinc-200 transition-colors cursor-pointer">+ IG @Username</button>
-        <button type="button" data-platform="youtube" class="platform-tag px-2.5 py-1 rounded bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-subtle transition-colors cursor-pointer">+ YouTube</button>
-        <button type="button" data-platform="twitter" class="platform-tag px-2.5 py-1 rounded bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-subtle transition-colors cursor-pointer">+ X / Twitter</button>
-        <button type="button" data-platform="pinterest" class="platform-tag px-2.5 py-1 rounded bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-subtle transition-colors cursor-pointer">+ Pinterest</button>
-        <button type="button" data-platform="facebook" class="platform-tag px-2.5 py-1 rounded bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-subtle transition-colors cursor-pointer">+ Facebook</button>
+      <div class="pt-2 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-mono uppercase tracking-widest text-zinc-500">Click a platform to add a dedicated input box</span>
+        </div>
+        <div id="platformTags" class="flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-zinc-400">
+          <button type="button" data-platform="spotify" class="platform-tag px-2.5 py-1.5 rounded-md bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-subtle transition-all cursor-pointer active:scale-95">+ Spotify</button>
+          <button type="button" data-platform="applemusic" class="platform-tag px-2.5 py-1.5 rounded-md bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-subtle transition-all cursor-pointer active:scale-95">+ Apple Music</button>
+          <button type="button" data-platform="ytmusic" class="platform-tag px-2.5 py-1.5 rounded-md bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-subtle transition-all cursor-pointer active:scale-95">+ YouTube Music</button>
+          <button type="button" data-platform="tiktok" class="platform-tag px-2.5 py-1.5 rounded-md bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-subtle transition-all cursor-pointer active:scale-95">+ TikTok</button>
+          <button type="button" data-platform="instagram" class="platform-tag px-2.5 py-1.5 rounded-md bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-subtle transition-all cursor-pointer active:scale-95">+ Instagram</button>
+          <button type="button" data-platform="igprofile" class="platform-tag px-2.5 py-1.5 rounded-md bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-white/25 text-zinc-200 transition-all cursor-pointer active:scale-95">+ IG @Username</button>
+          <button type="button" data-platform="youtube" class="platform-tag px-2.5 py-1.5 rounded-md bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-subtle transition-all cursor-pointer active:scale-95">+ YouTube</button>
+          <button type="button" data-platform="twitter" class="platform-tag px-2.5 py-1.5 rounded-md bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-subtle transition-all cursor-pointer active:scale-95">+ X / Twitter</button>
+          <button type="button" data-platform="pinterest" class="platform-tag px-2.5 py-1.5 rounded-md bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-subtle transition-all cursor-pointer active:scale-95">+ Pinterest</button>
+          <button type="button" data-platform="facebook" class="platform-tag px-2.5 py-1.5 rounded-md bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-subtle transition-all cursor-pointer active:scale-95">+ Facebook</button>
+        </div>
       </div>
     </div>
 
     <!-- Custom Platform Input Slots (spawned when clicking tags above) -->
-    <div id="customInputSlots" class="hidden space-y-2.5"></div>
+    <div id="customSlotsWrapper" class="hidden space-y-2.5 animate-in">
+      <div class="flex items-center justify-between px-1">
+        <span class="text-[10px] font-mono uppercase tracking-widest text-zinc-400">Active Platform Inputs</span>
+        <button type="button" id="clearAllSlotsBtn" class="text-[10px] font-mono text-zinc-500 hover:text-white transition-colors">Clear all</button>
+      </div>
+      <div id="customInputSlots" class="space-y-2.5"></div>
+    </div>
 
     <!-- Input Form -->
     <div class="rounded-xl border border-subtle bg-zinc-900 p-2 sm:p-2.5 shadow-sm space-y-2">
@@ -477,7 +504,9 @@
       facebook: { label: 'FACEBOOK', placeholder: 'Paste public Facebook video or Reels URL...', hint: 'HD & SD MP4 streams' }
     };
 
+    const customSlotsWrapper = document.getElementById('customSlotsWrapper');
     const customInputSlots = document.getElementById('customInputSlots');
+    const clearAllSlotsBtn = document.getElementById('clearAllSlotsBtn');
 
     function syncPlatformTagStates() {
       document.querySelectorAll('.platform-tag').forEach(tagBtn => {
@@ -491,8 +520,13 @@
           tagBtn.classList.add('bg-zinc-900', key === 'igprofile' ? 'text-zinc-200' : 'text-zinc-400', key === 'igprofile' ? 'border-white/25' : 'border-subtle');
         }
       });
-      customInputSlots.classList.toggle('hidden', customInputSlots.children.length === 0);
+      customSlotsWrapper.classList.toggle('hidden', customInputSlots.children.length === 0);
     }
+
+    clearAllSlotsBtn?.addEventListener('click', () => {
+      customInputSlots.innerHTML = '';
+      syncPlatformTagStates();
+    });
 
     function createPlatformInputSlot(platformKey) {
       const cfg = PLATFORM_CONFIG[platformKey];
@@ -500,7 +534,7 @@
 
       const slot = document.createElement('div');
       slot.dataset.slotPlatform = platformKey;
-      slot.className = 'rounded-xl border border-white/20 bg-zinc-900 p-2.5 shadow-sm space-y-1.5';
+      slot.className = 'animate-in rounded-xl border border-white/20 bg-zinc-900 p-2.5 shadow-sm space-y-2';
 
       slot.innerHTML = `
         <div class="flex items-center justify-between px-1">
