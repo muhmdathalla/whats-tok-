@@ -131,20 +131,23 @@
         Extract videos, full-resolution image albums, and audio tracks directly from source CDN streams. Zero watermarks, zero re-encoding loss.
       </p>
 
-      <!-- Platform Matrix Tags -->
-      <div class="flex flex-wrap items-center gap-1.5 pt-2 font-mono text-[11px] text-zinc-400">
-        <span class="px-2 py-0.5 rounded bg-zinc-900 border border-subtle">Spotify</span>
-        <span class="px-2 py-0.5 rounded bg-zinc-900 border border-subtle">Apple Music</span>
-        <span class="px-2 py-0.5 rounded bg-zinc-900 border border-subtle">YouTube Music</span>
-        <span class="px-2 py-0.5 rounded bg-zinc-900 border border-subtle">TikTok</span>
-        <span class="px-2 py-0.5 rounded bg-zinc-900 border border-subtle">Instagram</span>
-        <span class="px-2 py-0.5 rounded bg-zinc-900 border border-white/25 text-zinc-200">IG @Username</span>
-        <span class="px-2 py-0.5 rounded bg-zinc-900 border border-subtle">YouTube</span>
-        <span class="px-2 py-0.5 rounded bg-zinc-900 border border-subtle">X / Twitter</span>
-        <span class="px-2 py-0.5 rounded bg-zinc-900 border border-subtle">Pinterest</span>
-        <span class="px-2 py-0.5 rounded bg-zinc-900 border border-subtle">Facebook</span>
+      <!-- Platform Matrix Tags (Click to spawn dedicated input box) -->
+      <div id="platformTags" class="flex flex-wrap items-center gap-1.5 pt-2 font-mono text-[11px] text-zinc-400">
+        <button type="button" data-platform="spotify" class="platform-tag px-2.5 py-1 rounded bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-subtle transition-colors cursor-pointer">+ Spotify</button>
+        <button type="button" data-platform="applemusic" class="platform-tag px-2.5 py-1 rounded bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-subtle transition-colors cursor-pointer">+ Apple Music</button>
+        <button type="button" data-platform="ytmusic" class="platform-tag px-2.5 py-1 rounded bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-subtle transition-colors cursor-pointer">+ YouTube Music</button>
+        <button type="button" data-platform="tiktok" class="platform-tag px-2.5 py-1 rounded bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-subtle transition-colors cursor-pointer">+ TikTok</button>
+        <button type="button" data-platform="instagram" class="platform-tag px-2.5 py-1 rounded bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-subtle transition-colors cursor-pointer">+ Instagram</button>
+        <button type="button" data-platform="igprofile" class="platform-tag px-2.5 py-1 rounded bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-white/25 text-zinc-200 transition-colors cursor-pointer">+ IG @Username</button>
+        <button type="button" data-platform="youtube" class="platform-tag px-2.5 py-1 rounded bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-subtle transition-colors cursor-pointer">+ YouTube</button>
+        <button type="button" data-platform="twitter" class="platform-tag px-2.5 py-1 rounded bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-subtle transition-colors cursor-pointer">+ X / Twitter</button>
+        <button type="button" data-platform="pinterest" class="platform-tag px-2.5 py-1 rounded bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-subtle transition-colors cursor-pointer">+ Pinterest</button>
+        <button type="button" data-platform="facebook" class="platform-tag px-2.5 py-1 rounded bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-subtle transition-colors cursor-pointer">+ Facebook</button>
       </div>
     </div>
+
+    <!-- Custom Platform Input Slots (spawned when clicking tags above) -->
+    <div id="customInputSlots" class="hidden space-y-2.5"></div>
 
     <!-- Input Form -->
     <div class="rounded-xl border border-subtle bg-zinc-900 p-2 sm:p-2.5 shadow-sm space-y-2">
@@ -422,15 +425,14 @@
       }
     });
 
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const url = urlInput.value.trim();
+    async function runExtraction(rawQuery, triggerBtn = submitBtn) {
+      const url = String(rawQuery || '').trim();
       if (!url) return;
 
       errorAlert.classList.add('hidden');
       resultCard.classList.add('hidden');
       loading.classList.remove('hidden');
-      submitBtn.disabled = true;
+      if (triggerBtn) triggerBtn.disabled = true;
 
       try {
         const response = await fetch('/api/download', {
@@ -445,15 +447,135 @@
           throw new Error(data.error || 'Failed to extract media.');
         }
 
-        renderResult(data);
+        renderResult(data, url);
       } catch (err) {
         errorMessage.textContent = err.message;
         errorAlert.classList.remove('hidden');
       } finally {
         loading.classList.add('hidden');
-        submitBtn.disabled = false;
+        if (triggerBtn) triggerBtn.disabled = false;
         lucide.createIcons();
       }
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      await runExtraction(urlInput.value, submitBtn);
+    });
+
+    // Interactive Platform Tags -> Spawn Dedicated Input Boxes
+    const PLATFORM_CONFIG = {
+      spotify: { label: 'SPOTIFY', placeholder: 'Paste Spotify track / album / playlist URL...', hint: 'Downloads 320kbps MP3 / FLAC / WAV + Mood FX' },
+      applemusic: { label: 'APPLE MUSIC', placeholder: 'Paste Apple Music song / album URL...', hint: 'Matches & streams high-quality audio track' },
+      ytmusic: { label: 'YT MUSIC', placeholder: 'Paste YouTube Music URL...', hint: 'Extracts audio with Mood FX & bitrate options' },
+      tiktok: { label: 'TIKTOK', placeholder: 'Paste TikTok video or photo slide URL...', hint: 'No watermark HD MP4, photo slides, or 1-click ZIP' },
+      instagram: { label: 'INSTAGRAM', placeholder: 'Paste Instagram Post / Reels / Carousel URL...', hint: 'Supports Reels, Carousels (Mixed), & 1-click ZIP' },
+      igprofile: { label: 'IG @USERNAME', placeholder: 'Enter Instagram username (with or without @)...', hint: 'Menu for PFP (HD), Recent Photos/Posts, & Highlights' },
+      youtube: { label: 'YOUTUBE', placeholder: 'Paste YouTube video or Shorts URL...', hint: 'HD MP4 & MP3/FLAC/WAV audio streams' },
+      twitter: { label: 'X / TWITTER', placeholder: 'Paste X / Twitter status URL...', hint: 'Original HD video, GIFs, and multi-photo albums' },
+      pinterest: { label: 'PINTEREST', placeholder: 'Paste Pinterest pin or pin.it shortlink...', hint: 'Original 4K/HD image or video' },
+      facebook: { label: 'FACEBOOK', placeholder: 'Paste public Facebook video or Reels URL...', hint: 'HD & SD MP4 streams' }
+    };
+
+    const customInputSlots = document.getElementById('customInputSlots');
+
+    function syncPlatformTagStates() {
+      document.querySelectorAll('.platform-tag').forEach(tagBtn => {
+        const key = tagBtn.dataset.platform;
+        const count = customInputSlots.querySelectorAll(`[data-slot-platform="${key}"]`).length;
+        if (count > 0) {
+          tagBtn.classList.add('border-white', 'bg-white', 'text-black', 'font-semibold');
+          tagBtn.classList.remove('bg-zinc-900', 'text-zinc-400', 'text-zinc-200', 'border-subtle', 'border-white/25');
+        } else {
+          tagBtn.classList.remove('border-white', 'bg-white', 'text-black', 'font-semibold');
+          tagBtn.classList.add('bg-zinc-900', key === 'igprofile' ? 'text-zinc-200' : 'text-zinc-400', key === 'igprofile' ? 'border-white/25' : 'border-subtle');
+        }
+      });
+      customInputSlots.classList.toggle('hidden', customInputSlots.children.length === 0);
+    }
+
+    function createPlatformInputSlot(platformKey) {
+      const cfg = PLATFORM_CONFIG[platformKey];
+      if (!cfg) return;
+
+      const slot = document.createElement('div');
+      slot.dataset.slotPlatform = platformKey;
+      slot.className = 'rounded-xl border border-white/20 bg-zinc-900 p-2.5 shadow-sm space-y-1.5';
+
+      slot.innerHTML = `
+        <div class="flex items-center justify-between px-1">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded bg-white text-black font-mono text-[10px] font-bold tracking-wider">${cfg.label}</span>
+            <span class="text-[11px] font-mono text-zinc-400 hidden sm:inline">${cfg.hint}</span>
+          </div>
+          <button type="button" class="slot-close p-1 text-zinc-500 hover:text-white rounded transition-colors" title="Remove input box">
+            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+        <form class="slot-form flex flex-col sm:flex-row items-stretch gap-2">
+          <div class="relative flex-1 flex items-center">
+            <input
+              type="text"
+              required
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+              placeholder="${cfg.placeholder}"
+              class="slot-input w-full bg-zinc-950 border border-subtle rounded-lg px-3.5 py-2.5 text-sm text-zinc-100 placeholder-zinc-500 font-mono focus:outline-none focus:border-zinc-500 focus:ring-1 focus:ring-zinc-500 transition-all pr-16"
+            />
+            <button type="button" class="slot-paste absolute right-1.5 px-2 py-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white rounded text-[11px] font-mono border border-subtle flex items-center gap-1 transition-all">
+              <i data-lucide="clipboard" class="w-3 h-3"></i>
+              <span>Paste</span>
+            </button>
+          </div>
+          <button type="submit" class="slot-submit sm:w-auto px-4 py-2.5 bg-white hover:bg-zinc-200 text-black font-semibold rounded-lg text-xs font-mono flex items-center justify-center gap-1.5 transition-all disabled:opacity-50 shrink-0">
+            <span>Extract</span>
+            <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+          </button>
+        </form>
+      `;
+
+      const slotForm = slot.querySelector('.slot-form');
+      const slotInput = slot.querySelector('.slot-input');
+      const slotSubmit = slot.querySelector('.slot-submit');
+      const slotPaste = slot.querySelector('.slot-paste');
+      const slotClose = slot.querySelector('.slot-close');
+
+      slotForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        let val = slotInput.value.trim();
+        if (!val) return;
+        if (platformKey === 'igprofile' && !val.startsWith('@') && !val.includes('instagram.com')) {
+          val = val.replace(/^@+/, '');
+        }
+        await runExtraction(val, slotSubmit);
+      });
+
+      slotPaste.addEventListener('click', async () => {
+        try {
+          const text = await navigator.clipboard.readText();
+          if (text) {
+            slotInput.value = text.trim();
+            slotInput.focus();
+          }
+        } catch {
+          slotInput.focus();
+        }
+      });
+
+      slotClose.addEventListener('click', () => {
+        slot.remove();
+        syncPlatformTagStates();
+      });
+
+      customInputSlots.appendChild(slot);
+      syncPlatformTagStates();
+      lucide.createIcons();
+      slotInput.focus();
+    }
+
+    document.querySelectorAll('.platform-tag').forEach(btn => {
+      btn.addEventListener('click', () => createPlatformInputSlot(btn.dataset.platform));
     });
 
     function toInlinePreviewUrl(url) {
@@ -507,7 +629,7 @@
     async function extractQuery(queryValue) {
       urlInput.value = queryValue;
       clearBtn.classList.remove('hidden');
-      downloadForm.dispatchEvent(new Event('submit'));
+      await runExtraction(queryValue, submitBtn);
     }
 
     async function downloadZipAlbum(items, title) {
@@ -542,8 +664,8 @@
       }
     }
 
-    function renderResult(data) {
-      saveRecentQuery(urlInput.value.trim());
+    function renderResult(data, submittedQuery) {
+      saveRecentQuery(submittedQuery || urlInput.value.trim());
       resPlatform.textContent = (data.platform || 'UNKNOWN').toUpperCase().replace('-', ' ');
       resTitle.textContent = data.title || 'Untitled Media';
       resAuthor.textContent = data.author || data.artist || '-';
