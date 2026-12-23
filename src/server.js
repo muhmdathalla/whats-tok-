@@ -5,9 +5,11 @@ import axios from 'axios';
 import { fileURLToPath } from 'url';
 import { spawn } from 'child_process';
 import ffmpegStatic from 'ffmpeg-static';
+import AdmZip from 'adm-zip';
 import { SearchType } from '@distube/ytdl-core';
 import { downloadMedia, detectPlatform } from './lib/downloader.js';
 import { getYtdlInstance } from './lib/youtube.js';
+import { getBuffer } from './utils/helpers.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -132,8 +134,9 @@ app.get('/api/stream/youtube', async (req, res) => {
  * Supports YouTube Music, Spotify, Apple Music, and YouTube Audio
  */
 app.get(['/api/stream/music', '/api/stream/spotify'], async (req, res) => {
-  const { url, q, title, artist, format = 'mp3', bitrate = '320k', download } = req.query;
+  const { url, q, title, artist, format = 'mp3', bitrate = '320k', fx = 'normal', download } = req.query;
   const targetFormat = (format || 'mp3').toLowerCase();
+  const moodFx = (fx || 'normal').toLowerCase();
 
   try {
     const ytdl = getYtdlInstance();
@@ -179,11 +182,21 @@ app.get(['/api/stream/music', '/api/stream/spotify'], async (req, res) => {
       filter: f => f.itag === audioFormat.itag
     });
 
-    // Check if transcoding is requested (MP3 custom bitrate, WAV, FLAC)
-    if (ffmpegStatic && (targetFormat === 'mp3' || targetFormat === 'wav' || targetFormat === 'flac')) {
-      const ffmpegArgs = ['-i', 'pipe:0'];
+    // Check if transcoding or Mood FX is requested (MP3 custom bitrate, WAV, FLAC, or slowed/nightcore/bass)
+    const fxFilters = {
+      slowed: 'asetrate=44100*0.85,aresample=44100,aecho=0.8:0.88:60:0.4',
+      nightcore: 'asetrate=44100*1.25,aresample=44100',
+      bass: 'bass=g=8:f=110:w=0.6'
+    };
+    const activeFilter = fxFilters[moodFx];
 
-      if (targetFormat === 'mp3') {
+    if (ffmpegStatic && (activeFilter || targetFormat === 'mp3' || targetFormat === 'wav' || targetFormat === 'flac')) {
+      const ffmpegArgs = ['-i', 'pipe:0'];
+      if (activeFilter) {
+        ffmpegArgs.push('-af', activeFilter);
+      }
+
+      if (targetFormat === 'mp3' || (activeFilter && targetFormat !== 'wav' && targetFormat !== 'flac')) {
         const br = bitrate === '128k' ? '128k' : '320k';
         ffmpegArgs.push('-b:a', br, '-f', 'mp3');
       } else if (targetFormat === 'wav') {
@@ -241,6 +254,51 @@ app.get(['/api/stream/music', '/api/stream/spotify'], async (req, res) => {
       }
       res.status(500).send('Failed to stream audio: ' + err.message);
     }
+  }
+});
+
+/**
+ * POST /api/zip
+ * Bundle multiple extracted carousel/slide items into a single 1-click ZIP download
+ */
+app.post('/api/zip', async (req, res) => {
+  const { items, title = 'whats-tok-album' } = req.body || {};
+  if (!Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({ success: false, error: 'Daftar media kosong.' });
+  }
+
+  try {
+    const zip = new AdmZip();
+    const limited = items.slice(0, 20);
+    const results = await Promise.all(
+      limited.map(async (item, idx) => {
+        const mediaUrl = typeof item === 'string' ? item : item?.url;
+        if (!mediaUrl) return false;
+        try {
+          const buf = await getBuffer(mediaUrl);
+          const isVideo = item?.type === 'video' || /\.mp4(\?|$)/i.test(mediaUrl);
+          const ext = isVideo ? 'mp4' : 'jpg';
+          zip.addFile(`item_${idx + 1}.${ext}`, buf);
+          return true;
+        } catch {
+          return false;
+        }
+      })
+    );
+
+    if (!results.some(Boolean)) {
+      return res.status(502).json({ success: false, error: 'Gagal mengunduh media untuk dikemas ke ZIP.' });
+    }
+
+    const zipBuffer = zip.toBuffer();
+    const safeName = String(title).replace(/[^\w\s-]/gi, '').trim().slice(0, 40) || 'whats-tok-album';
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(safeName)}.zip"`);
+    res.setHeader('Content-Length', zipBuffer.length);
+    res.send(zipBuffer);
+  } catch (err) {
+    console.error('[ZIP Error]:', err.message);
+    res.status(500).json({ success: false, error: err.message });
   }
 });
 

@@ -1,5 +1,5 @@
 import { downloadTikTok } from './tiktok.js';
-import { downloadInstagram } from './instagram.js';
+import { downloadInstagram, getInstagramProfile } from './instagram.js';
 import { downloadYouTube } from './youtube.js';
 import { downloadSpotify } from './spotify.js';
 import { downloadAppleMusic } from './applemusic.js';
@@ -10,6 +10,8 @@ import { downloadFacebook } from './facebook.js';
 export const PATTERNS = {
   TIKTOK: /(?:https?:\/\/)?(?:www\.|vm\.|vt\.|t\.)?tiktok\.com\/[^\s]+/i,
   INSTAGRAM: /(?:https?:\/\/)?(?:www\.)?instagram\.com\/(?:p|reel|reels|stories|tv|share)\/[^\s]+/i,
+  INSTAGRAM_PROFILE: /^(?:https?:\/\/)?(?:www\.)?instagram\.com\/([a-zA-Z0-9._]{1,30})\/?(?:\?.*)?$/i,
+  IG_USERNAME: /^@?([a-zA-Z0-9._]{1,30})$/,
   YOUTUBE: /(?:https?:\/\/)?(?:www\.|m\.|music\.)?(?:youtube\.com\/(?:watch\?v=|shorts\/)|youtu\.be\/)[^\s]+/i,
   SPOTIFY: /(?:https?:\/\/)?open\.spotify\.com\/(?:intl-[a-z]+\/)?(track|album|playlist)\/[^\s]+/i,
   APPLE_MUSIC: /(?:https?:\/\/)?music\.apple\.com\/[^\s]+/i,
@@ -19,17 +21,22 @@ export const PATTERNS = {
 };
 
 /**
- * Detect platform from URL
+ * Detect platform from URL or Instagram username
  */
-export function detectPlatform(url) {
-  if (PATTERNS.TIKTOK.test(url)) return 'tiktok';
-  if (PATTERNS.INSTAGRAM.test(url)) return 'instagram';
-  if (PATTERNS.SPOTIFY.test(url)) return 'spotify';
-  if (PATTERNS.APPLE_MUSIC.test(url)) return 'applemusic';
-  if (PATTERNS.YOUTUBE.test(url)) return 'youtube';
-  if (PATTERNS.TWITTER.test(url)) return 'twitter';
-  if (PATTERNS.PINTEREST.test(url)) return 'pinterest';
-  if (PATTERNS.FACEBOOK.test(url)) return 'facebook';
+export function detectPlatform(input) {
+  const raw = String(input || '').trim();
+  if (!raw) return null;
+  if (PATTERNS.TIKTOK.test(raw)) return 'tiktok';
+  if (PATTERNS.INSTAGRAM.test(raw)) return 'instagram';
+  if (PATTERNS.SPOTIFY.test(raw)) return 'spotify';
+  if (PATTERNS.APPLE_MUSIC.test(raw)) return 'applemusic';
+  if (PATTERNS.YOUTUBE.test(raw)) return 'youtube';
+  if (PATTERNS.TWITTER.test(raw)) return 'twitter';
+  if (PATTERNS.PINTEREST.test(raw)) return 'pinterest';
+  if (PATTERNS.FACEBOOK.test(raw)) return 'facebook';
+  if (PATTERNS.INSTAGRAM_PROFILE.test(raw) || (!raw.includes(' ') && !raw.includes('/') && PATTERNS.IG_USERNAME.test(raw))) {
+    return 'instagram-profile';
+  }
   return null;
 }
 
@@ -44,6 +51,8 @@ export async function downloadMedia(url, options = {}) {
       return { platform: 'tiktok', ...(await downloadTikTok(url)) };
     case 'instagram':
       return { platform: 'instagram', ...(await downloadInstagram(url)) };
+    case 'instagram-profile':
+      return await getInstagramProfile(url);
     case 'youtube':
       return { platform: 'youtube', ...(await downloadYouTube(url)) };
     case 'spotify':
@@ -57,6 +66,6 @@ export async function downloadMedia(url, options = {}) {
     case 'facebook':
       return { platform: 'facebook', ...(await downloadFacebook(url)) };
     default:
-      throw new Error('Platform tidak didukung. Masukkan link YouTube, YouTube Music, Spotify, Apple Music, TikTok, Instagram, X/Twitter, Pinterest, atau Facebook.');
+      throw new Error('Platform tidak didukung. Masukkan link YouTube, Spotify, Apple Music, TikTok, Instagram (atau username @ig), X/Twitter, Pinterest, atau Facebook.');
   }
 }

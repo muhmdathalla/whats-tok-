@@ -1,5 +1,109 @@
+import axios from 'axios';
 import * as scrapr from '@coflyn/scrapr';
 import { firstSuccessful, cleanMediaUrl, resolveRedirect } from './scrapr-utils.js';
+
+const MOBILE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.5 Mobile/15E148 Safari/604.1';
+
+/**
+ * Extract balanced JSON object starting at `startIdx` in a string.
+ */
+function extractJsonObject(str, startIdx) {
+  let depth = 0;
+  let inStr = false;
+  let esc = false;
+  for (let i = startIdx; i < str.length; i++) {
+    const ch = str[i];
+    if (esc) { esc = false; continue; }
+    if (ch === '\\') { esc = true; continue; }
+    if (ch === '"') { inStr = !inStr; continue; }
+    if (!inStr) {
+      if (ch === '{') depth++;
+      else if (ch === '}' && --depth === 0) {
+        return JSON.parse(str.slice(startIdx, i + 1));
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Lookup public Instagram profile (PFP HD, stats, recent posts) by username (with or without @).
+ */
+export async function getInstagramProfile(usernameInput) {
+  const cleanUser = String(usernameInput || '')
+    .trim()
+    .replace(/^https?:\/\/(?:www\.)?instagram\.com\//i, '')
+    .split(/[/?#]/)[0]
+    .replace(/^@+/, '');
+
+  if (!/^[a-zA-Z0-9._]{1,30}$/.test(cleanUser)) {
+    throw new Error('Username Instagram tidak valid.');
+  }
+
+  const res = await axios.get(`https://www.instagram.com/${cleanUser}/embed/`, {
+    headers: {
+      'User-Agent': MOBILE_UA,
+      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'Accept-Language': 'en-US,en;q=0.9'
+    },
+    timeout: 15000,
+    validateStatus: (s) => s >= 200 && s < 500
+  });
+
+  if (res.status === 404 || typeof res.data !== 'string') {
+    throw new Error(`Akun @${cleanUser} tidak ditemukan.`);
+  }
+
+  const raw = res.data.replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+  const idx = raw.indexOf('"graphql_media":');
+  if (idx === -1) {
+    throw new Error(`Profil @${cleanUser} bersifat private atau tidak dapat dimuat saat ini.`);
+  }
+
+  const start = raw.lastIndexOf('{"context":', idx);
+  if (start === -1) {
+    throw new Error(`Gagal mem-parsing data profil @${cleanUser}.`);
+  }
+
+  const parsed = extractJsonObject(raw, start);
+  const ctx = parsed?.context;
+  if (!ctx || !ctx.username) {
+    throw new Error(`Data profil @${cleanUser} tidak tersedia.`);
+  }
+
+  const pfpUrl = cleanMediaUrl(ctx.profile_pic_url);
+  const posts = (ctx.graphql_media || []).map((entry) => {
+    const m = entry?.shortcode_media;
+    if (!m?.shortcode) return null;
+    const isVideo = Boolean(m.is_video || m.__typename === 'GraphVideo');
+    const postUrl = `https://www.instagram.com/p/${m.shortcode}/`;
+    return {
+      id: m.id,
+      shortcode: m.shortcode,
+      url: postUrl,
+      isVideo,
+      type: m.__typename || (isVideo ? 'GraphVideo' : 'GraphImage'),
+      thumbnail: cleanMediaUrl(m.display_url)
+    };
+  }).filter(Boolean);
+
+  return {
+    platform: 'instagram-profile',
+    type: 'profile',
+    username: ctx.username,
+    fullName: ctx.full_name || ctx.username,
+    title: `${ctx.full_name || ctx.username} (@${ctx.username})`,
+    author: `@${ctx.username}`,
+    isVerified: Boolean(ctx.is_verified || ctx.verified),
+    followersCount: ctx.followers_count ?? null,
+    postsCount: ctx.posts_count ?? posts.length,
+    hasPublicStory: Boolean(ctx.has_public_story),
+    profilePicUrl: pfpUrl,
+    thumbnail: pfpUrl,
+    posts,
+    highlights: []
+  };
+}
 
 /**
  * Normalize Instagram URLs:

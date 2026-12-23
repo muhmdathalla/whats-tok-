@@ -138,6 +138,7 @@
         <span class="px-2 py-0.5 rounded bg-zinc-900 border border-subtle">YouTube Music</span>
         <span class="px-2 py-0.5 rounded bg-zinc-900 border border-subtle">TikTok</span>
         <span class="px-2 py-0.5 rounded bg-zinc-900 border border-subtle">Instagram</span>
+        <span class="px-2 py-0.5 rounded bg-zinc-900 border border-white/25 text-zinc-200">IG @Username</span>
         <span class="px-2 py-0.5 rounded bg-zinc-900 border border-subtle">YouTube</span>
         <span class="px-2 py-0.5 rounded bg-zinc-900 border border-subtle">X / Twitter</span>
         <span class="px-2 py-0.5 rounded bg-zinc-900 border border-subtle">Pinterest</span>
@@ -151,12 +152,12 @@
         <div class="relative flex-1 flex items-center">
           <input
             id="urlInput"
-            type="url"
+            type="text"
             required
             autocomplete="off"
             autocapitalize="off"
             spellcheck="false"
-            placeholder="Paste media or track URL..."
+            placeholder="Paste media URL or @ig_username..."
             class="w-full bg-zinc-950 border border-subtle rounded-lg px-3.5 py-3 text-sm text-zinc-100 placeholder-zinc-500 font-mono focus:outline-none focus:border-zinc-500 focus:ring-1 focus:ring-zinc-500 transition-all pr-20"
           />
           <div class="absolute right-1.5 flex items-center gap-1">
@@ -188,6 +189,9 @@
           <i data-lucide="arrow-right" class="w-4 h-4"></i>
         </button>
       </form>
+      <div id="recentHistory" class="hidden flex flex-wrap items-center gap-1.5 px-1 pt-1 border-t border-subtle/60">
+        <span class="text-[10px] font-mono text-zinc-500 uppercase tracking-wider mr-1">Recent:</span>
+      </div>
     </div>
 
     <!-- Loading State -->
@@ -458,19 +462,204 @@
       return `/api/proxy?inline=1&url=${encodeURIComponent(url)}`;
     }
 
+    function formatCount(n) {
+      if (n === null || n === undefined) return '-';
+      if (n >= 1e6) return (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M';
+      if (n >= 1e3) return (n / 1e3).toFixed(1).replace(/\.0$/, '') + 'K';
+      return String(n);
+    }
+
+    // Recent History (localStorage)
+    const HISTORY_KEY = 'whatstok_recent_queries_v1';
+    const recentHistoryEl = document.getElementById('recentHistory');
+
+    function saveRecentQuery(q) {
+      try {
+        const list = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]').filter(x => x !== q);
+        list.unshift(q);
+        localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, 5)));
+        renderRecentHistory();
+      } catch {}
+    }
+
+    function renderRecentHistory() {
+      try {
+        const list = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+        if (!list.length) {
+          recentHistoryEl.classList.add('hidden');
+          return;
+        }
+        recentHistoryEl.classList.remove('hidden');
+        recentHistoryEl.querySelectorAll('.history-pill').forEach(el => el.remove());
+        list.forEach(item => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'history-pill px-2 py-0.5 rounded bg-zinc-950 hover:bg-zinc-800 border border-subtle text-[10px] font-mono text-zinc-400 hover:text-white truncate max-w-[160px] transition-colors';
+          btn.textContent = item.replace(/^https?:\/\/(www\.)?/, '');
+          btn.title = item;
+          btn.addEventListener('click', () => extractQuery(item));
+          recentHistoryEl.appendChild(btn);
+        });
+      } catch {}
+    }
+    renderRecentHistory();
+
+    async function extractQuery(queryValue) {
+      urlInput.value = queryValue;
+      clearBtn.classList.remove('hidden');
+      downloadForm.dispatchEvent(new Event('submit'));
+    }
+
+    async function downloadZipAlbum(items, title) {
+      const btn = document.getElementById('zipDownloadBtn');
+      if (!btn) return;
+      const origHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = '<i data-lucide="loader" class="w-3.5 h-3.5 animate-spin"></i><span>Packing ZIP...</span>';
+      lucide.createIcons();
+      try {
+        const resp = await fetch('/api/zip', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ items, title })
+        });
+        if (!resp.ok) throw new Error('Failed to bundle ZIP');
+        const blob = await resp.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = `${(title || 'album').replace(/[^\w\s-]/gi, '').slice(0, 30) || 'album'}.zip`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(blobUrl);
+      } catch (err) {
+        alert(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+        lucide.createIcons();
+      }
+    }
+
     function renderResult(data) {
-      resPlatform.textContent = (data.platform || 'UNKNOWN').toUpperCase();
+      saveRecentQuery(urlInput.value.trim());
+      resPlatform.textContent = (data.platform || 'UNKNOWN').toUpperCase().replace('-', ' ');
       resTitle.textContent = data.title || 'Untitled Media';
       resAuthor.textContent = data.author || data.artist || '-';
 
       mediaPreview.innerHTML = '';
       actionButtons.innerHTML = '';
 
+      // 0. INSTAGRAM PROFILE LOOKUP (@username or username)
+      if (data.type === 'profile' || data.platform === 'instagram-profile') {
+        resTypeBadge.textContent = data.isVerified ? 'Verified Profile' : 'Public Profile';
+        const pfpSrc = toInlinePreviewUrl(data.profilePicUrl);
+        const posts = Array.isArray(data.posts) ? data.posts : [];
+
+        mediaPreview.innerHTML = `
+          <div class="w-full p-5 space-y-5 bg-zinc-950">
+            <!-- Profile Banner -->
+            <div class="flex flex-col sm:flex-row items-center gap-4 border-b border-subtle pb-4">
+              <img src="${pfpSrc}" class="w-20 h-20 rounded-full object-cover border border-zinc-700 shrink-0" />
+              <div class="text-center sm:text-left space-y-1 flex-1 min-w-0">
+                <div class="flex items-center justify-center sm:justify-start gap-1.5">
+                  <span class="font-semibold text-base text-white truncate">${data.fullName}</span>
+                  ${data.isVerified ? '<span class="px-1.5 py-0.5 rounded bg-white text-black text-[9px] font-mono font-bold">VERIFIED</span>' : ''}
+                </div>
+                <p class="text-xs font-mono text-zinc-400">@${data.username}</p>
+                <div class="flex items-center justify-center sm:justify-start gap-4 pt-1 text-[11px] font-mono text-zinc-300">
+                  <span><strong>${formatCount(data.followersCount)}</strong> followers</span>
+                  <span><strong>${formatCount(data.postsCount)}</strong> posts</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Menu Tabs: Photo / Posts | PFP HD | Highlights -->
+            <div class="flex flex-wrap gap-1.5 font-mono text-[11px]" id="igProfileTabs">
+              <button type="button" data-igtab="photos" class="ig-tab px-3 py-1.5 rounded border border-white bg-white text-black font-semibold">Photos &amp; Posts (${posts.length})</button>
+              <button type="button" data-igtab="pfp" class="ig-tab px-3 py-1.5 rounded border border-subtle bg-zinc-900 text-zinc-400 hover:text-white">Download PFP (HD)</button>
+              <button type="button" data-igtab="highlights" class="ig-tab px-3 py-1.5 rounded border border-subtle bg-zinc-900 text-zinc-400 hover:text-white">Highlights</button>
+            </div>
+
+            <!-- Tab: Photos & Posts -->
+            <div id="igTab-photos" class="space-y-3">
+              ${posts.length > 0 ? `
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-[420px] overflow-y-auto">
+                  ${posts.map((p, i) => `
+                    <div class="relative group rounded-md overflow-hidden border border-subtle bg-zinc-900">
+                      <img src="${toInlinePreviewUrl(p.thumbnail)}" loading="lazy" class="w-full h-36 object-cover" />
+                      ${p.isVideo ? '<span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/80 text-[9px] font-mono text-white border border-subtle">VIDEO</span>' : ''}
+                      <div class="absolute inset-x-0 bottom-0 p-1.5 bg-gradient-to-t from-black/95 via-black/70 to-transparent flex items-center justify-between gap-1">
+                        <button type="button" onclick="extractQuery('${p.url}')" class="px-2 py-1 bg-white hover:bg-zinc-200 text-black rounded text-[10px] font-mono font-semibold">
+                          Extract HD
+                        </button>
+                        <a href="/api/proxy?url=${encodeURIComponent(p.thumbnail)}&filename=${data.username}_post_${i+1}.jpg" class="px-2 py-1 bg-zinc-900/90 hover:bg-black text-white rounded text-[10px] font-mono border border-subtle">
+                          Save
+                        </a>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : `<p class="text-xs font-mono text-zinc-500 py-4 text-center">No public posts returned for this profile.</p>`}
+            </div>
+
+            <!-- Tab: PFP HD -->
+            <div id="igTab-pfp" class="hidden flex flex-col items-center space-y-4 py-2">
+              <img src="${pfpSrc}" class="w-56 h-56 rounded-xl object-cover border border-subtle shadow-lg" />
+              <a href="/api/proxy?url=${encodeURIComponent(data.profilePicUrl)}&filename=${data.username}_pfp_hd.jpg" class="px-5 py-2.5 bg-white hover:bg-zinc-200 text-black font-semibold rounded-lg text-xs font-mono flex items-center gap-2 transition-colors">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                <span>Download Full-Size PFP (HD)</span>
+              </a>
+            </div>
+
+            <!-- Tab: Highlights -->
+            <div id="igTab-highlights" class="hidden space-y-3 py-2">
+              <div class="rounded-lg border border-subtle bg-zinc-900/70 p-4 space-y-3 text-xs font-mono">
+                <p class="text-zinc-300 font-semibold">Instagram Highlights Extractor</p>
+                <p class="text-zinc-400 leading-relaxed">
+                  Instagram restricts anonymous scraping of profile highlight lists without an authenticated session. If you have a direct Highlight or Story link, paste it below to extract:
+                </p>
+                <div class="flex gap-2">
+                  <input id="highlightUrlInput" type="text" placeholder="https://www.instagram.com/stories/highlights/..." class="flex-1 bg-zinc-950 border border-subtle rounded-lg px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-zinc-500" />
+                  <button type="button" onclick="const v=document.getElementById('highlightUrlInput').value.trim(); if(v) extractQuery(v);" class="px-4 py-2 bg-white hover:bg-zinc-200 text-black font-semibold rounded-lg text-xs">
+                    Extract
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+
+        actionButtons.innerHTML += `
+          <a href="/api/proxy?url=${encodeURIComponent(data.profilePicUrl)}&filename=${data.username}_pfp_hd.jpg" class="flex-1 py-3 px-4 bg-white hover:bg-zinc-200 text-black font-semibold rounded-lg text-xs font-mono text-center flex items-center justify-center gap-2 transition-colors">
+            <i data-lucide="user" class="w-3.5 h-3.5"></i>
+            <span>Download PFP (HD)</span>
+          </a>
+        `;
+
+        mediaPreview.querySelectorAll('.ig-tab').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const tab = btn.dataset.igtab;
+            mediaPreview.querySelectorAll('.ig-tab').forEach(b => {
+              b.classList.remove('border-white', 'bg-white', 'text-black', 'font-semibold');
+              b.classList.add('border-subtle', 'bg-zinc-900', 'text-zinc-400');
+            });
+            btn.classList.add('border-white', 'bg-white', 'text-black', 'font-semibold');
+            btn.classList.remove('border-subtle', 'bg-zinc-900', 'text-zinc-400');
+            ['photos', 'pfp', 'highlights'].forEach(t => {
+              document.getElementById(`igTab-${t}`)?.classList.toggle('hidden', t !== tab);
+            });
+          });
+        });
+      }
+
       // 1. AUDIO TRACKS (Spotify / Apple Music / YouTube Music / Audio Only)
-      if (data.platform === 'spotify' || data.platform === 'applemusic' || data.type === 'audio') {
+      else if (data.platform === 'spotify' || data.platform === 'applemusic' || data.type === 'audio') {
         resTypeBadge.textContent = 'Audio Track';
         const coverSrc = toInlinePreviewUrl(data.cover || data.thumbnail || '');
         const audioSrc = toInlinePreviewUrl(data.downloadUrl);
+        const supportsFx = Boolean(data.downloadUrl && data.downloadUrl.startsWith('/api/stream/'));
         mediaPreview.innerHTML = `
           <div class="p-6 flex flex-col items-center text-center space-y-4 w-full">
             ${coverSrc ? `<img src="${coverSrc}" class="w-40 h-40 rounded-lg shadow-md object-cover border border-subtle" />` : ''}
@@ -478,21 +667,61 @@
               <p class="font-semibold text-sm text-white">${data.title}</p>
               <p class="text-xs text-zinc-400 font-mono">${data.artist || data.author || '-'} ${data.album ? '— ' + data.album : ''}</p>
             </div>
-            ${audioSrc ? `<audio controls playsinline preload="metadata" class="w-full max-w-sm"><source src="${audioSrc}" type="audio/mpeg"></audio>` : ''}
+            ${audioSrc ? `<audio id="audioPlayerPreview" controls playsinline preload="metadata" class="w-full max-w-sm"><source src="${audioSrc}" type="audio/mpeg"></audio>` : ''}
+            ${supportsFx ? `
+              <div class="flex flex-wrap items-center justify-center gap-1.5 pt-1 font-mono text-[10px]" id="moodFxBar">
+                <span class="text-zinc-500 uppercase mr-1">Mood FX:</span>
+                <button type="button" data-fx="normal" class="fx-btn px-2.5 py-1 rounded border border-white bg-white text-black font-semibold">Normal</button>
+                <button type="button" data-fx="slowed" class="fx-btn px-2.5 py-1 rounded border border-subtle bg-zinc-900 text-zinc-400 hover:text-white">Slowed + Reverb</button>
+                <button type="button" data-fx="nightcore" class="fx-btn px-2.5 py-1 rounded border border-subtle bg-zinc-900 text-zinc-400 hover:text-white">Nightcore 1.25x</button>
+                <button type="button" data-fx="bass" class="fx-btn px-2.5 py-1 rounded border border-subtle bg-zinc-900 text-zinc-400 hover:text-white">Bass Boost</button>
+              </div>
+            ` : ''}
           </div>
         `;
 
         if (data.downloadUrl) {
-          const defaultAudioHref = data.downloadUrl.startsWith('/api/')
-            ? `${data.downloadUrl}${data.downloadUrl.includes('?') ? '&' : '?'}download=1&filename=${encodeURIComponent(data.fileName || (data.title + '.mp3'))}`
-            : `/api/proxy?url=${encodeURIComponent(data.downloadUrl)}&filename=${encodeURIComponent(data.fileName || 'track.mp3')}`;
+          const buildAudioHref = (fx = 'normal') => {
+            if (!data.downloadUrl.startsWith('/api/')) {
+              return `/api/proxy?url=${encodeURIComponent(data.downloadUrl)}&filename=${encodeURIComponent(data.fileName || 'track.mp3')}`;
+            }
+            const sep = data.downloadUrl.includes('?') ? '&' : '?';
+            const fxParam = fx !== 'normal' ? `&fx=${fx}` : '';
+            const fxSuffix = fx !== 'normal' ? `_${fx}` : '';
+            const fname = (data.fileName || (data.title + '.mp3')).replace(/\.mp3$/i, `${fxSuffix}.mp3`);
+            return `${data.downloadUrl}${sep}download=1${fxParam}&filename=${encodeURIComponent(fname)}`;
+          };
 
           actionButtons.innerHTML += `
-            <a href="${defaultAudioHref}" class="flex-1 py-3 px-4 bg-white hover:bg-zinc-200 text-black font-semibold rounded-lg text-xs font-mono text-center flex items-center justify-center gap-2 transition-colors">
+            <a id="primaryAudioDlBtn" href="${buildAudioHref('normal')}" class="flex-1 py-3 px-4 bg-white hover:bg-zinc-200 text-black font-semibold rounded-lg text-xs font-mono text-center flex items-center justify-center gap-2 transition-colors">
               <i data-lucide="download" class="w-3.5 h-3.5"></i>
               <span>Download MP3 (320kbps Master)</span>
             </a>
           `;
+
+          if (supportsFx) {
+            mediaPreview.querySelectorAll('.fx-btn').forEach(btn => {
+              btn.addEventListener('click', () => {
+                const fx = btn.dataset.fx;
+                mediaPreview.querySelectorAll('.fx-btn').forEach(b => {
+                  b.classList.remove('border-white', 'bg-white', 'text-black', 'font-semibold');
+                  b.classList.add('border-subtle', 'bg-zinc-900', 'text-zinc-400');
+                });
+                btn.classList.add('border-white', 'bg-white', 'text-black', 'font-semibold');
+                btn.classList.remove('border-subtle', 'bg-zinc-900', 'text-zinc-400');
+
+                const dlBtn = document.getElementById('primaryAudioDlBtn');
+                if (dlBtn) dlBtn.href = buildAudioHref(fx);
+
+                const player = document.getElementById('audioPlayerPreview');
+                if (player) {
+                  const sep = data.downloadUrl.includes('?') ? '&' : '?';
+                  player.src = fx === 'normal' ? data.downloadUrl : `${data.downloadUrl}${sep}fx=${fx}`;
+                  player.load();
+                }
+              });
+            });
+          }
         }
       }
 
@@ -528,10 +757,12 @@
         `;
 
         actionButtons.innerHTML += `
-          <div class="text-[11px] font-mono text-zinc-400 py-1">
-            Showing ${total} extracted items. Click <strong>Save</strong> on each item to download.
-          </div>
+          <button id="zipDownloadBtn" type="button" class="flex-1 py-3 px-4 bg-white hover:bg-zinc-200 text-black font-semibold rounded-lg text-xs font-mono text-center flex items-center justify-center gap-2 transition-colors">
+            <i data-lucide="archive" class="w-3.5 h-3.5"></i>
+            <span>Download All as ZIP (${total} items)</span>
+          </button>
         `;
+        document.getElementById('zipDownloadBtn')?.addEventListener('click', () => downloadZipAlbum(albumItems, data.title || 'album'));
       }
 
       // 3. VIDEO (TikTok / Instagram / YouTube / X / Pinterest / FB)
