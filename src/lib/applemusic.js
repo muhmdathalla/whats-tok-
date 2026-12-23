@@ -46,8 +46,20 @@ export async function downloadAppleMusic(url) {
     const { title, artist } = parseAppleTitle(rawTitle);
     const cover = ogImage ? ogImage.replace(/\/\d+x\d+[^.]*\./, '/1200x1200bb.') : ogImage;
 
+    // Extract official track duration from Apple Music HTML (ISO 8601 e.g. PT3M20S or seconds)
+    let durationSec = 0;
+    const htmlStr = typeof res.data === 'string' ? res.data : '';
+    const isoMatch = htmlStr.match(/"duration":"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?"/i);
+    if (isoMatch) {
+      durationSec = (Number(isoMatch[1] || 0) * 3600) + (Number(isoMatch[2] || 0) * 60) + Number(isoMatch[3] || 0);
+    } else {
+      const secMatch = htmlStr.match(/music:duration"\s+content="(\d+)"/i);
+      if (secMatch) durationSec = Number(secMatch[1]);
+    }
+
     const query = encodeURIComponent(`${artist} - ${title}`);
-    const baseStreamUrl = `/api/stream/music?q=${query}&title=${encodeURIComponent(title)}&artist=${encodeURIComponent(artist)}`;
+    const durParam = durationSec > 0 ? `&duration=${durationSec}` : '';
+    const baseStreamUrl = `/api/stream/music?q=${query}&title=${encodeURIComponent(title)}&artist=${encodeURIComponent(artist)}${durParam}`;
 
     const formats = [
       {

@@ -129,25 +129,78 @@ app.get('/api/stream/youtube', async (req, res) => {
 });
 
 /**
+ * Rank YouTube search candidates so official audio / Topic tracks win over Music Videos.
+ */
+async function findBestOfficialAudioUrl(ytdl, query, targetDurationSec = 0) {
+  const qLower = query.toLowerCase();
+  const searchQuery = /\baudio\b/i.test(query) ? query : `${query} official audio`;
+  const results = await ytdl.search(searchQuery, { type: SearchType.Video });
+  if (!results || results.length === 0) return null;
+
+  const parseDur = (d) => {
+    if (typeof d === 'number') return d;
+    if (typeof d === 'string' && d.includes(':')) {
+      return d.split(':').reduce((acc, v) => acc * 60 + Number(v || 0), 0);
+    }
+    return 0;
+  };
+
+  let best = results[0];
+  let bestScore = -Infinity;
+
+  for (const item of results.slice(0, 10)) {
+    if (!item?.url) continue;
+    const title = (item.title || '').toLowerCase();
+    const author = (item.author?.name || '').toLowerCase();
+    let score = 0;
+
+    if (author.endsWith(' - topic') || author.includes(' - topic')) score += 60;
+    if (title.includes('official audio') || title.includes('(audio)')) score += 40;
+    else if (title.includes('audio')) score += 20;
+
+    const videoPenalties = ['official video', 'music video', 'official mv', 'mv', 'live', 'concert', 'cover', 'reaction', 'karaoke', 'instrumental', 'slowed', 'nightcore', '8d', 'sped up'];
+    for (const kw of videoPenalties) {
+      if (title.includes(kw) && !qLower.includes(kw)) {
+        score -= 55;
+      }
+    }
+
+    const dur = parseDur(item.duration);
+    if (targetDurationSec > 0 && dur > 0) {
+      const diff = Math.abs(dur - targetDurationSec);
+      if (diff <= 6) score += 35;
+      else if (diff > 25) score -= 45;
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      best = item;
+    }
+  }
+
+  return best?.url || null;
+}
+
+/**
  * GET /api/stream/music & /api/stream/spotify
  * Unified audio transcode and streaming engine (MP3 320k/128k, WAV, FLAC, M4A)
  * Supports YouTube Music, Spotify, Apple Music, and YouTube Audio
  */
 app.get(['/api/stream/music', '/api/stream/spotify'], async (req, res) => {
-  const { url, q, title, artist, format = 'mp3', bitrate = '320k', fx = 'normal', download } = req.query;
+  const { url, q, title, artist, duration, format = 'mp3', bitrate = '320k', fx = 'normal', download } = req.query;
   const targetFormat = (format || 'mp3').toLowerCase();
   const moodFx = (fx || 'normal').toLowerCase();
+  const targetDurationSec = Number(duration) || 0;
 
   try {
     const ytdl = getYtdlInstance();
 
     let targetVideoUrl = url;
     if (!targetVideoUrl && q) {
-      const results = await ytdl.search(q, { type: SearchType.Video });
-      if (!results || results.length === 0 || !results[0].url) {
+      targetVideoUrl = await findBestOfficialAudioUrl(ytdl, q, targetDurationSec);
+      if (!targetVideoUrl) {
         return res.status(404).send('Audio match not found for search query.');
       }
-      targetVideoUrl = results[0].url;
     }
 
     if (!targetVideoUrl) {
